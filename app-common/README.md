@@ -7,7 +7,7 @@ on a file of the Status app. Plain C++17, Rust without a UI crate, JSON, Markdow
 |---|---|---|
 | `spec/` | [app-core-contract.md](spec/app-core-contract.md): what `app-core-qt` and `app-core-rust` both implement | written (task A0); each later task updates its section before code changes |
 | `vectors/` | Known answers read by both cores and every backend: addresses, signed bytes, vault files | tasks B5, B6, R8 |
-| `viewmodel/` | The view-model contract: per screen, its models, actions, events and flow states, in toolkit-neutral terms | task B10 |
+| `viewmodel/` | [view-model-contract.md](viewmodel/view-model-contract.md): per screen, its lists, actions, events and flow states, in toolkit-neutral terms, for all four front-ends | written (task B10) |
 | `txcodec/` | The C++ transaction codec and its C++ crypto, one copy for both cores (`app-core-rust` through `cxx`) | task B1b, after it is free of Qt |
 
 Task ids: A, B and C are tasks of the plan in the Qt repository,
