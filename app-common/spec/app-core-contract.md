@@ -369,7 +369,7 @@ Numbers are appended, never reused.
 | 23 | `Internal` | a failure with no better name; carries no secret |
 | 24 | `MatrixLogin` | the homeserver refused the login, or discovery failed |
 | 25 | `MatrixSession` | no session, or the stored one is no longer valid |
-| 26 | `MatrixStore` | the local store cannot be opened, or no secret storage holds its key |
+| 26 | `MatrixStore` | the local store cannot be opened, or the user profile holds no store key for it (section 11.4) |
 | 27 | `MatrixVerification` | a verification was cancelled, timed out or did not match |
 | 28 | `MatrixSend` | an event was not accepted by the homeserver |
 | 29 | `EndpointListEmpty` | a list with no endpoint |
@@ -465,14 +465,14 @@ Not decided by this text; each is settled by the task named, then written back h
    reproduce (task B5), not here.
 4. **`gram` on testnet:** the W5R1 wallet id for testnet is pinned by a vector row (task B5).
 5. **Paseo's SS58 prefix:** settled, 42 (section 3.1 step 7).
-5a. **Polkadot era:** mortal or immortal by default is the caller's choice in the `era` field; the front-end default is
-   set with the view-model contract (task B10).
-6. **Account list:** which accounts exist (seed id, chain, index, `change` and account type for `bitcoin`, optional
-   junction and Substrate chain for `polkadot`, name) is not secret and is not in
-   the vault. Its file format is written with the view-model contract (task B10).
+5a. **Polkadot era:** settled (owner 2026-11-27, D21): the caller fills the `era` field; the front-end default is
+   mortal, period 64 blocks (view-model contract section 6).
+6. **Account list:** settled (owner 2026-11-27, D22): which accounts exist is not secret and is not in the vault; it is
+   the file `accounts.json` of the view-model contract, section 3.
 7. **Matrix crate:** its directory (`app-matrix/` proposed, as a crate of its own rather than a module of
-   `app-core-rust`), the pinned `matrix-sdk` version, and what a locked app shows of chat are set by the Matrix task
-   group (M1, M6) and written back to section 11.
+   `app-core-rust`) and the pinned `matrix-sdk` version are set by the Matrix task group (M1, M6) and written back to
+   section 11. What a locked app shows of chat is settled (owner 2026-11-27, D23): chat stays available while the seeds
+   are locked (section 11.3).
 8. **`scaas-rpc` Q6:** settled (b) (section 6.4).
 9. **A name for a refused endpoint-list configuration:** settled, `Argument` = 32 (section 7).
 10. **Flag names** `SCAAS_BACKEND_TWC`, `SCAAS_BACKEND_TXCODEC_SHIP`, `SCAAS` and the feature `scaas` are settled; the
@@ -481,6 +481,10 @@ Not decided by this text; each is settled by the task named, then written back h
    form of its SCaaS payload) and does not list Cosmos, and the core may not open the seed there (section 2.4). Until the
    SCaaS side gives both a signing path (an envelope call in `ua-rs`, as for NEAR, Sui and Stellar), the `scaas` build
    cannot map them; this is a question for the SCaaS owner, not decided here.
+12. **The user profile in the default build** (from D26, owner 2026-11-27): the Matrix store key is a sealed item of the
+   user profile (section 11.4), and the user profile is specified in the SCaaS SDK layer, which the default build does
+   not link (section 12). Which code holds the profile's sealed store in the default build is not decided here; until it
+   is, section 11.4 holds for the `scaas` build and the default build has no persisted Matrix session.
 
 ## 11. Chat — SPECIFIED
 
@@ -513,6 +517,9 @@ Owner ruling 2026-11-17. The app core of sections 1 to 8 does not own chat; a se
   back to `pqchat-core`. There is no second login and no second sync loop. So the Matrix crate, `pqchat-core`,
   `scaas-sdk` and `ua-rs` are linked into one Rust library in that build (`app-core-rust`, section 12).
 - In the default build a `net.scaas.pqchat.v1` event is shown as "needs the SCaaS build", never as a message.
+- `app-matrix` is this repository's crate and stays here (owner 2026-11-27, D27). The SCaaS repository does not depend
+  on `scaas-app`: its own tests and its terminal UI use a small Matrix transport crate of their own, in the SCaaS
+  repository. Both speak the same `net.scaas.pqchat.v1` events.
 
 ### 11.3 Login and session
 
@@ -521,19 +528,22 @@ Owner ruling 2026-11-17. The app core of sections 1 to 8 does not own chat; a se
 - Login by password or by single sign-on in the system browser. The Matrix password is never stored.
 - The session (user id, device id, access and refresh tokens) is kept by the crate so the app restores it at start
   without asking again. Logging out invalidates the token on the server and deletes the local store.
-- Locking the vault does not log out of Matrix: the Matrix account is not tied to a seed. What a locked app shows of
-  chat is the front-end's rule, set in the view-model contract.
+- Locking the vault does not log out of Matrix: the Matrix account is not tied to a seed. While the seeds are locked,
+  chat stays available (owner 2026-11-27, D23; view-model contract section 11.1). Locking the **user profile** closes the
+  Matrix client (section 11.4).
 - No token, key or message text appears in an error or a log line.
 
 ### 11.4 Store
 
 - The SDK's state and crypto stores are on disk in the app's private data directory, encrypted under a random 32-byte
   store key made at first login.
-- The store key is kept in the operating system's secret storage (Keychain, Android Keystore, the Secret Service,
-  Windows credentials). It is not in `vault.json`, whose format holds seeds only (section 2), and it is not derived
-  from a seed or a vault passphrase.
-- Without that secret storage the crate refuses to persist a session (`MatrixStore`) rather than write the key beside
-  the store; the user logs in again at each start.
+- The store key is a **sealed item of the user profile** (owner 2026-11-27, D26; the SCaaS user-profiles spec,
+  `docs/superpowers/specs/2026-11-27-user-profiles.md` §7.2). It is the one key that leaves the profile's sealed store:
+  the Matrix client holds its bytes until the profile locks, and locking the profile closes the client. It is not in
+  `vault.json`, whose format holds seeds only (section 2), and it is not derived from a seed or a vault passphrase.
+- A profile that holds no store key for the session, or cannot be opened, makes the crate refuse to persist the session
+  (`MatrixStore`) rather than write the key beside the store; the user logs in again at each start. Section 10 point 12
+  covers the default build.
 
 ### 11.5 Encryption and device verification
 

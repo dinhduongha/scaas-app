@@ -112,7 +112,7 @@ code and commits are in the Qt repository. Contract: section 11.
 | Task | Work | Depends on | Gate |
 |---|---|---|---|
 | M1 **[changed]** | Crate frame `app-matrix`: `matrix-sdk` pinned to exactly one stable version with `=` (check the current one when the task runs), feature `e2e-encryption` and the SQLite store; `crate-type = ["rlib"]`: a binary links it only through `app-core-rust` (one library per app; two static libraries would be two clients); the shared `rust-toolchain.toml` | Qt A0 | `cargo build`, `cargo clippy -- -D warnings`, `cargo deny` for licences |
-| M2 | Login and session: homeserver (`https` only, `.well-known` discovery), password or SSO; one session per app; the session restored when the app opens; logout deletes the store. The store key, 32 random bytes, sits in the operating system's secret storage; the Matrix password is not stored | M1 | test against a fake homeserver in the process, or a local container with a memory cap; no token in a log or an error |
+| M2 | Login and session: homeserver (`https` only, `.well-known` discovery), password or SSO; one session per app; the session restored when the app opens; logout deletes the store. The store key, 32 random bytes, is a sealed item of the user profile (owner 2026-11-27, D26; contract §11.4 and its §10 point 12 for the default build); the Matrix password is not stored | M1 | test against a fake homeserver in the process, or a local container with a memory cap; no token in a log or an error |
 | M3 | Rooms, timeline, send: room list, paged timeline, incoming messages, send text; a new 1:1 room is encrypted; an unencrypted room carries a flag for the UI to label | M2 | two clients in a test send and receive one encrypted message; a message that cannot be decrypted shows that state, never empty |
 | M4 | Verification and key backup: cross-signing, device verification by SAS (emoji) and QR, a recovery key shown once, optional server-side key backup; an unverified device carries a flag | M3 | two test devices verify each other; history restored with the recovery key |
 | M5 **[changed]** | C ABI of `app-matrix` (cbindgen), one event callback, error codes by the contract; exported from `app-core-rust`'s library in every feature set, `--no-default-features` included. `app-core-rust` depends on `app-matrix` always and owns the one tokio runtime the client runs on | M2, R2 | header drift test; the Matrix calls are present in a `--no-default-features` build |
@@ -155,6 +155,28 @@ flutter_rust_bridge (R9). A frame: each task is written out in full when its dep
 | F3 | Screens for the vault (create, import with the `short_seed` warning, unlock, lock), accounts and receive, send with review (the decoded transaction shown before `sign`) | F2, R3–R7 | the same test mnemonic gives the same addresses as the Qt front-end; a vault written here opens in the Qt front-end; no signing call other than `sign(chain, unsignedTx)`; Telex and VNI on a real device (D2), recorded in Qt C7's spike report |
 | F4 | Chat over `app-matrix`, through R9: login, room list, timeline, send, device verification, recovery key (contract section 11.6); an unencrypted room labelled; a Matrix conversation never shown as post-quantum | F2, M2–M5 | M3's two-client test through the Flutter layer; an undecryptable message shown as such |
 | F5 | The `scaas` build's screens: UA accounts, `mtx*` review with named fields and job state, PqChat (1:1 first), PqVault, Zether and PQZ balances as two separate fields | F3, F4, R10a–R10c, SDK T20 | a build without `scaas` has no SCaaS symbol; each screen lands with its SDK module's task |
+
+## Group VM: `app-viewmodel` (view-model types, presenter, flow fixtures) [new]
+
+Owner 2026-11-27 (D24, D25, D30; the direction of the SCaaS research `docs/research/2026-11-27-viewmodel-codegen.md` §7):
+one Rust crate turns the view-model contract into types and a shared presenter for the flows, so the four front-ends and
+the SCaaS terminal UI do not drift apart. In this repository, `app-common/viewmodel/` (toolkit-free). The presenter calls
+nothing and holds no key: every effect is run by a driver through the app core or `scaas-sdk`, and the core keeps its own
+refusals, so the presenter is never the only guard. X2, F2 and the Tauri plan's T3 build on VM4's generated types once
+they exist.
+
+| Task | Work | Depends on | Gate |
+|---|---|---|---|
+| VM1 | Crate frame `app-viewmodel`: the type rules (amounts and wide integers as strings, no bytes, internally tagged struct variants, `null` never skipped, no secret field); `VM_VERSION: u32`, `vm_features() -> u64` (bits for `scaas`, `pqchat`, `pqvault`, the chat screens, and a test bit a release never has); `vm_load_check(expect_version, need_features)` returning `AbiMismatch` | Qt B10 | `cargo test`, `cargo clippy -- -D warnings`; a type-rule test over every type; a load-check test that fails on a version or bit difference; a two-way name check: the roles, actions, parameters, errors and states parsed from `view-model-contract.md` equal the crate's, a name on one side only fails |
+| VM2 | Presenter and fixtures for Send and review: the flow of contract section 6 as a state machine over inputs (actions, effect results, events) and effects; fixtures in `flows/send/*.json` (canonical JSON, a bless variable to record, reviewed in the diff), with the refusal rows (sign before review refused, a field changed after review returns to compose, `Rejected` is not failed) | VM1 | every fixture replays in `cargo test`; mutants on the refusal rows by the mutant-guard rule (ARCH-POS-23), each turns its row red; no secret canary typed during recording appears in a fixture |
+| VM3 | The other screens: onboarding and unlock, accounts, receive, activity, settings, backup, chat | VM2 | as VM2, per screen |
+| VM4 | Generators and drift check: ts-rs for TypeScript (Tauri and the web), flutter_rust_bridge for Dart, cbindgen for the C header (errors, version, function pointers) with values as named-field JSON text for Qt (D25: the C ABI and JSON, no cxx-qt); Rust directly for Dioxus and the SCaaS terminal UI. One view-model change is one commit: contract text, crate, fixtures, regenerated TypeScript, Dart and header, the version bump | VM1 | CI regenerates and fails on any difference; a version bump test: a serialized change without a bump fails |
+| VM5 | The driver in `app-core-rust`: runs the presenter's effects against the app core (and, in the `scaas` build, the SDK) and feeds results back | VM2, R2–R7 | the fixtures replay through the driver over a fake core; no signing call other than `sign(chain, unsignedTx)` |
+| VM6 | Replay at the binding level, per transport: Dart through FRB (`dart test`), the C ABI from a QtTest in the Qt repository, the wasm build under `node --test`, the Tauri command handler in a Rust test; the JSON that comes back compared byte for byte | VM4, VM5, R9; Tauri T2 | each harness replays every fixture; a positive control: one altered field in a fixture turns its harness red, recorded |
+| VM7 | Replay at the rendering level, per toolkit: Qt (each model's role names equal the generated list; a generic keyed-diff list adapter), Flutter (a widget test per state), React (a Testing Library test per state), Dioxus (a render to text per state) | VM6; Qt M6, X2, F3, Tauri T4 | for every fixture state, the screen shows every role the contract lists for it |
+
+The SCaaS terminal UI replays the same fixtures from the SCaaS repository at a pinned `scaas-app` commit (D24): a data
+dependency, no Cargo dependency of SCaaS on this repository (D27). That task is planned on the SCaaS side, not here.
 
 ## Order and dependencies
 
@@ -240,6 +262,8 @@ flowchart LR
   (Q-B1), which Qt C1 and C8 follow.
 - Qt C8 (the two Qt paths) waits for R2–R7 and R11 here; Qt C4 (PqChat in Qt) waits for M7 and R10b.
 - Group T (Tauri) waits for R1, R2 and R3–R7 the way group X does; its order is in its own plan.
+- Group VM: VM1 waits only for Qt B10 (done) and starts at once; VM5 waits for R2–R7; VM6 and VM7 wait for each
+  front-end's binding and screens.
 
 ## Self-check
 

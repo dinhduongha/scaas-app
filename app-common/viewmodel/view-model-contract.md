@@ -46,7 +46,7 @@ keycard, swap, buy, collectibles, traffic dashboards) is absent; nothing links t
 
 ## 3. Account list — SPECIFIED
 
-Contract §10 point 6: the accounts that exist are not secret and are not in the vault. They live in `accounts.json` beside
+Owner 2026-11-27 (D22; contract §10 point 6): the accounts that exist are not secret and are not in the vault. They live in `accounts.json` beside
 `vault.json`, written with the same write rule (temporary file, `fsync`, rename, `fsync` of the directory; mode `0600`).
 
 ```json
@@ -146,7 +146,8 @@ options of the contract's unsigned transaction a user may set: `createAccount` (
 **Values in `quote`** (filled by `quote`, from the chain's endpoints): the fee fields of the chain's unsigned transaction
 (contract §5.1: `maxFeePerGas` and `maxPriorityFeePerGas`, `gasLimit`; for `bitcoin` the chosen `inputs` and the explicit change
 output, the fee being inputs minus outputs; the Cosmos `fee`; and so on), `feeTotal` (smallest unit of the fee's asset), `feeAsset`, `nonceOrSequence`, `expiry` where the chain has one.
-For `polkadot` the `era` defaults to **mortal, period 64 blocks** (contract §10 point 5a); the review shows it.
+For `polkadot` the `era` defaults to **mortal, period 64 blocks** (owner 2026-11-27, D21; contract §10 point 5a); the
+review shows it.
 
 **Actions:**
 
@@ -255,9 +256,10 @@ encryption is not post-quantum where it describes protection.
 
 **Events:** `loginStateChanged`, `sessionInvalid` (`MatrixSession`: back to `loggedOut`).
 
-Lock of the vault does not log out of Matrix (contract §11.3). **While the vault is locked, chat stays available**: the
-Matrix account is not tied to a seed. A front-end that wants chat hidden behind the app's own lock offers that as a
-separate setting, off by default.
+Lock of the vault does not log out of Matrix (contract §11.3). **While the vault is locked, chat stays available**
+(owner 2026-11-27, D23): Matrix chat needs no seed. Locking the user profile closes the Matrix client, whose store key is
+a sealed item of the profile (D26, contract §11.4); the next open of the profile shows `restoring`. A front-end that
+wants chat hidden behind the app's own lock offers that as a separate setting, off by default.
 
 ### 11.2 Room list
 
@@ -307,6 +309,11 @@ then this section fixes only what each screen must show.
 | Confidential balances | Zether and PQZ as **two separate values**, each absent when its module is absent | no flow decrypts a ciphertext someone else chose and shows the result (ARCH-POS-13) |
 
 ## 13. Gate — SPECIFIED
+
+Direction (owner 2026-11-27, D24, D30; PLANNED, the Rust plan's group VM): this text becomes the crate `app-viewmodel`
+in this directory (types and a shared presenter for the flows) and flow fixtures in `flows/<screen>/<name>.json`, replayed
+at three levels (presenter, binding, rendering) by every front-end and by the SCaaS terminal UI, which pins a `scaas-app`
+commit and replays the same fixtures. Until the crate exists, the rules below are checked by review.
 
 - No section names a toolkit type or a name of the Nim backend (checked by a text search over this file before a commit).
 - Every action's errors are names of contract §7.
