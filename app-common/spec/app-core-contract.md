@@ -480,10 +480,10 @@ Not decided by this text; each is settled by the task named, then written back h
    form of its SCaaS payload) and does not list Cosmos, and the core may not open the seed there (section 2.4). Until the
    SCaaS side gives both a signing path (an envelope call in `ua-rs`, as for NEAR, Sui and Stellar), the `scaas` build
    cannot map them; this is a question for the SCaaS owner, not decided here.
-12. **The user profile in the default build** (from D26, owner 2026-11-27): the Matrix store key is a sealed item of the
-   user profile (section 11.4), and the user profile is specified in the SCaaS SDK layer, which the default build does
-   not link (section 12). Which code holds the profile's sealed store in the default build is not decided here; until it
-   is, section 11.4 holds for the `scaas` build and the default build has no persisted Matrix session.
+12. **The user profile in the default build:** settled (owner 2026-11-27, D32). The user-profile store is its own SCaaS
+   crate, `clients/scaas-profile` (working name), which depends on `ua-rs` only and not on the SDK. Every build links it
+   with `scaas-matrix`, so the Matrix store key and the profile's settings persist without the SDK; the `scaas` build adds
+   the SDK, which uses the same `scaas-profile` (section 12).
 
 ## 11. Chat — SPECIFIED
 
@@ -544,8 +544,8 @@ this crate does not bring in `scaas-sdk` or `ua-rs`. The SCaaS terminal UI uses 
   the Matrix client holds its bytes until the profile locks, and locking the profile closes the client. It is not in
   `vault.json`, whose format holds seeds only (section 2), and it is not derived from a seed or a vault passphrase.
 - A profile that holds no store key for the session, or cannot be opened, makes the crate refuse to persist the session
-  (`MatrixStore`) rather than write the key beside the store; the user logs in again at each start. Section 10 point 12
-  covers the default build.
+  (`MatrixStore`) rather than write the key beside the store; the user logs in again at each start. The profile comes
+  from `scaas-profile` in every build, the default build included (D32).
 
 ### 11.5 Encryption and device verification
 
@@ -575,8 +575,10 @@ app-lib": no separate aggregating crate; "Ok, theo đề xuất, sửa mục 12 
 
 - **`app-core-rust` is the only Rust library an app binary links.** Its features:
   - `native-core` (on by default): the app core of sections 1 to 8 (vault, native derivation and signing, backends);
-  - always: `scaas-matrix` (section 11) and the one tokio runtime of the app;
-  - `scaas`: `scaas-sdk`, and through it `ua-rs` and `scaas-rpc`; the SDK adopts the library's runtime;
+  - always: `scaas-profile` (the user-profile store, SCaaS repository `clients/scaas-profile`, working name; it depends on
+    `ua-rs` only, D32), `scaas-matrix` (section 11) and the one tokio runtime of the app;
+  - `scaas`: `scaas-sdk`, and through it `ua-rs` and `scaas-rpc`; the SDK uses the same `scaas-profile` and adopts the
+    library's runtime;
   - `pqchat` (implies `scaas`): `pqchat-core`, which takes `scaas-matrix`'s live client as its Matrix store;
   - `pqvault` (implies `scaas`): `pqvault-core`;
   - a later app core, SCaaS's or a third party's, is one more feature of the same form: it depends on `scaas-sdk`, never
@@ -600,4 +602,7 @@ app-lib": no separate aggregating crate; "Ok, theo đề xuất, sửa mục 12 
   the only bytes that leave are plaintexts decrypted for the user (a revealed password, a chat message). An app core's
   signing call is refused for every SCaaS purpose and for any typed digest whose domain is a SCaaS contract or the
   registry. If the SDK cannot meet both, the app core stays inside the SDK.
-- **The default build** links none of the SCaaS parts: no `scaas-sdk`, no `ua-rs`, no app core.
+- **The default build** links no SCaaS functionality: no `scaas-sdk`, no `scaas-rpc`, no app core (`pqchat-core`,
+  `pqvault-core`). It links `scaas-profile` and `scaas-matrix` (D32), and through `scaas-profile` the `ua-rs` crate, for
+  the profile store only: no SCaaS kind is derived, signed or encoded in that build, and `ua-rs` is not a native backend
+  there (section 4: backend (c) exists only in the `scaas` build).

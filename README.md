@@ -12,9 +12,10 @@ this app uses or will use is `UNAUDITED`.
 | Path | What it is | State |
 |---|---|---|
 | `app-common/` | Shared, toolkit-free material: the contract both app cores implement, the vectors, the view-model contract, the C++ transaction codec | `spec/` written; the rest arrives by task |
-| `app-core-rust/` | The Rust app core and the app's one Rust library: a crate exporting a C ABI and a flutter_rust_bridge surface. Features: `native-core` (default, the app core proper), `scaas` (`scaas-sdk`, `ua-rs`), `pqchat`, `pqvault` (the app cores, which depend on the SDK). The Flutter and Rust front-ends link it whole; Qt links it whole (`SCAAS_QT_CORE=rust`) or without `native-core` beside `app-core-qt` (`cpp`, the default) (contract section 12) | not started |
+| `app-core-rust/` | The Rust app core and the app's one Rust library: a crate exporting a C ABI and a flutter_rust_bridge surface. Always linked: `scaas-profile` and `scaas-matrix`, both SCaaS crates (D32, D31). Features: `native-core` (default, the app core proper), `scaas` (`scaas-sdk`, `ua-rs`), `pqchat`, `pqvault` (the app cores, which depend on the SDK). The Flutter and Rust front-ends link it whole; Qt links it whole (`SCAAS_QT_CORE=rust`) or without `native-core` beside `app-core-qt` (`cpp`, the default) (contract section 12) | not started |
 | `app-rust/` | The Rust front-end, built with Dioxus. It links `app-core-rust` as a crate (no C ABI hop; the `scaas` feature flows through). Desktop first; it renders through the system WebView, so text input uses the OS input method | not started |
 | `scaas:clients/scaas-matrix` | **Not in this repository** (owner 2026-11-27, D31): the Matrix crate lives in the SCaaS repository as `clients/scaas-matrix` (working name). Toolkit-free: one `matrix-rust-sdk` client and one login per app, Matrix's own end-to-end encryption, device verification; it implements `pqchat-core`'s transport trait. Every front-end here uses it, the default build included (plain Matrix chat is not SCaaS functionality), and so does the SCaaS terminal UI; `app-core-rust` takes it pinned to a SCaaS commit | not started |
+| `scaas:clients/scaas-profile` | **Not in this repository** (owner 2026-11-27, D32): the user-profile store, a SCaaS crate of its own (working name) that depends on `ua-rs` only, not on the SDK. Linked by every build through `app-core-rust`; the `scaas` build's SDK uses the same crate | not started |
 | `app-flutter/` | The Flutter front-end, the mobile front-end; it reaches `app-core-rust` through flutter_rust_bridge | not started |
 | `app-tauri/` | The Tauri v2 front-end with a React + TypeScript UI. Its Rust side links `app-core-rust` as a crate and serves the UI through Tauri commands and events; the same UI later targets the web and a Manifest V3 browser extension over the SDK's wasm build. Directory name proposed | not started |
 | `scaas-qt-wallet-client/` | **A separate repository**, ignored by this one. The Qt front-end and `app-core-qt`, the C++ app core. A fork of the Status desktop app (MPL-2.0), branch `qt-wallet` | Tasks 1–16 of its core plan built |
@@ -64,7 +65,10 @@ Variants are chosen by compile-time options only. Nothing is generated to drop f
 | `scaas` | Cargo feature (`app-core-rust`) | off | the same as `SCAAS` |
 | `SCAAS_PQCHAT`, `SCAAS_PQVAULT` | CMake (`app-core-qt`) | `ON` when `SCAAS` is `ON` | the app cores `pqchat-core` and `pqvault-core` (Cargo features `pqchat`, `pqvault`, each implying `scaas`); a `scaas` build may leave one out |
 
-The default build links neither `ua-rs` nor `scaas-sdk`. It has native accounts and ordinary Matrix chat with Matrix's
+The default build links no `scaas-sdk` and no SCaaS functionality. It links two SCaaS crates that carry none
+(owner 2026-11-27, D31, D32): `scaas-matrix` for chat and `scaas-profile` for the user-profile store, so the Matrix
+session key and the profile's settings persist without the SDK; `scaas-profile` brings `ua-rs` in for that store only,
+never as a signer of a SCaaS kind or a native backend. It has native accounts and ordinary Matrix chat with Matrix's
 own end-to-end encryption (Olm / Megolm: classical, not post-quantum). The `scaas` build adds PqChat beside it. There
 is one Matrix stack for every front-end, `matrix-rust-sdk`; no libQuotient, no Waku. Switching a flag or a backend
 never changes an account: the vault belongs to the app, and the same mnemonic gives the same addresses in every build.
