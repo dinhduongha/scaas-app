@@ -16,6 +16,7 @@ this app uses or will use is `UNAUDITED`.
 | `app-rust/` | The Rust front-end, built with Dioxus. It links `app-core-rust` as a crate (no C ABI hop; the `scaas` feature flows through). Desktop first; it renders through the system WebView, so text input uses the OS input method | not started |
 | `app-matrix/` | The Matrix crate, toolkit-free: one `matrix-rust-sdk` client and one login per app, Matrix's own end-to-end encryption, device verification. Every front-end uses it; in the `scaas` build `pqchat-core` sends its envelopes through the same client. Directory name proposed | not started |
 | `app-flutter/` | The Flutter front-end, the mobile front-end; it reaches `app-core-rust` through flutter_rust_bridge | not started |
+| `app-tauri/` | The Tauri v2 front-end with a React + TypeScript UI. Its Rust side links `app-core-rust` as a crate and serves the UI through Tauri commands and events; the same UI later targets the web and a Manifest V3 browser extension over the SDK's wasm build. Directory name proposed | not started |
 | `scaas-qt-wallet-client/` | **A separate repository**, ignored by this one. The Qt front-end and `app-core-qt`, the C++ app core. A fork of the Status desktop app (MPL-2.0), branch `qt-wallet` | Tasks 1–16 of its core plan built |
 | `scaas-app-status/` | **A separate repository**, ignored by this one. An unmodified checkout of the upstream Status desktop app, kept as the design reference: screens are learned from its QML source, never from screenshots | reference only |
 
@@ -25,6 +26,8 @@ The two ignored repositories are cloned into this directory by hand; this reposi
 
 - [docs/plans/2026-11-17-scaas-app-rust.md](docs/plans/2026-11-17-scaas-app-rust.md): `app-core-rust`, `app-matrix`, `app-rust`
   (Dioxus) and `app-flutter` (groups R, M, X, F). PLANNED.
+- [docs/plans/2026-11-27-scaas-app-tauri.md](docs/plans/2026-11-27-scaas-app-tauri.md): `app-tauri` (Tauri with React) and the
+  web / extension spike (group T). PLANNED.
 - The Qt front-end and `app-core-qt` (groups A, B, C): `docs/superpowers/plans/2026-11-17-scaas-app-next.md` in the
   `scaas-qt-wallet-client` repository.
 
@@ -35,7 +38,8 @@ The two ignored repositories are cloned into this directory by hand; this reposi
 table, one chain-to-backend table, one `derive` / `sign` interface, one endpoint-list rule, one set of error names. Both
 read the same rows of `app-common/vectors/`. CI cross-checks the two cores: the same mnemonic gives the same addresses,
 the same unsigned transaction gives the same signed bytes, and a vault written by one core opens in the other. The Qt front-end runs on
-either core, one per binary (`SCAAS_QT_CORE`, contract section 12); Flutter and Dioxus run on `app-core-rust`.
+either core, one per binary (`SCAAS_QT_CORE`, contract section 12); Flutter, Dioxus and Tauri run on `app-core-rust`.
+Four front-ends implement one view-model contract, [app-common/viewmodel/view-model-contract.md](app-common/viewmodel/view-model-contract.md).
 
 ## Who signs what
 

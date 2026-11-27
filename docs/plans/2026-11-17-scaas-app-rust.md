@@ -16,6 +16,11 @@ SCaaS repository: "SDK T3" is task T3 of `docs/superpowers/plans/2026-11-17-scaa
 `docs/superpowers/plans/2026-11-17-pqvault.md` (branch `pqvault`), "ua-rs-native" the plan `2026-11-17-ua-rs-native.md` (branch
 `ua-rs-native`). The contract is [`app-common/spec/app-core-contract.md`](../../app-common/spec/app-core-contract.md).
 
+**2026-11-27 (owner, D17 to D20):** four front-ends, all built; the fourth, Tauri v2 with React, is group T of
+[2026-11-27-scaas-app-tauri.md](2026-11-27-scaas-app-tauri.md). Its Rust side links `app-core-rust` whole as a crate, as
+Dioxus does. Qt B9 and B10 are done; the view-model contract X2 and F2 read is
+[`app-common/viewmodel/view-model-contract.md`](../../app-common/viewmodel/view-model-contract.md).
+
 > **For the executing agent:** do the tasks of a group in order. Each task: a failing test first, the smallest change, the test
 > green, then stop at the working tree. Commit only when the owner says. No push.
 
@@ -234,6 +239,7 @@ flowchart LR
 - R10a, R10b, R10c, M7 and F5 wait for the SCaaS tasks named in their rows. Of those, SDK T3 decides how C++ reaches the SDK
   (Q-B1), which Qt C1 and C8 follow.
 - Qt C8 (the two Qt paths) waits for R2–R7 and R11 here; Qt C4 (PqChat in Qt) waits for M7 and R10b.
+- Group T (Tauri) waits for R1, R2 and R3–R7 the way group X does; its order is in its own plan.
 
 ## Self-check
 
