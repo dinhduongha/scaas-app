@@ -251,6 +251,11 @@ encryption is not post-quantum where it describes protection.
 **Values:** `loginState` (`loggedOut` | `discovering` | `loggingIn` | `loggedIn` | `restoring`), `userId`, `deviceId`,
 `homeserver`.
 
+**The login belongs to the open user profile** (owner 2026-11-27, D33). Each profile has its own Matrix login, session,
+store, keys and device id; nothing is shared between profiles, and no screen shows one profile's rooms or messages in
+another. Switching profiles closes the current client first: every chat list is emptied and `loginState` becomes
+`loggedOut`; when the next profile opens, its own session is restored (`restoring`) or its login screen is shown.
+
 **Actions:** `discover` (`homeserverUrl`; `EndpointScheme`, `MatrixLogin`), `loginPassword` (`userId`, `password`;
 `MatrixLogin`), `loginSso` (opens the system browser; `MatrixLogin`), `logout` (`MatrixSession`).
 

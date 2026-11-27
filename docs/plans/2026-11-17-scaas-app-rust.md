@@ -37,7 +37,8 @@ Dioxus does. Qt B9 and B10 are done; the view-model contract X2 and F2 read is
 4. In the `scaas` build the SDK opens the vault (SDK spec Q-A1 (a)); the app core never holds the mnemonic there. `evm` and `hedera`
    go through the SDK's `EvmTx`; every other chain is encoded by backend (a) or (b) and signed by the SDK's guarded raw entry.
    `cosmos` and `gram` are an open point (contract section 10, point 11).
-5. One runtime, one Matrix client, one SDK instance per process.
+5. One runtime and one SDK instance per process; one Matrix client per open user profile (owner 2026-11-27, D33: each
+   profile has its own login, session, store, keys and device id; switching profiles closes the current client first).
 6. `pqchat-core` takes `scaas-matrix`'s live client. That replaces M7's former wording.
 
 ## Shared constraints
@@ -107,7 +108,7 @@ What changed in meaning against the Qt plan's version 8:
 ## Group M: Matrix chat (`scaas-matrix`, D5)
 
 Does not wait for the SCaaS SDK. **Location (owner 2026-11-27, D31):** the crate is `scaas-matrix`, at `clients/scaas-matrix`
-in the SCaaS repository (working name), not in this repository: one `matrix-rust-sdk` client and one login per app,
+in the SCaaS repository (working name), not in this repository: one `matrix-rust-sdk` client and one login per open user profile (D33),
 implementing `pqchat-core`'s transport trait; every front-end here, the default build included, and the SCaaS terminal UI
 (which chats plain Matrix too) use it. M1–M4 and the trait side of M7 are therefore SCaaS-repository work; they stay
 listed here until the SCaaS plan takes them, and their commits land there. `app-core-rust` depends on the crate pinned to a
@@ -116,7 +117,7 @@ SCaaS commit. M5 is this repository's, M6 the Qt repository's. Contract: section
 | Task | Work | Depends on | Gate |
 |---|---|---|---|
 | M1 **[changed; SCaaS repository, D31]** | Crate frame `scaas-matrix` (`scaas:clients/scaas-matrix`; was `app-matrix` here): `matrix-sdk` pinned to exactly one stable version with `=` (check the current one when the task runs), feature `e2e-encryption` and the SQLite store; `crate-type = ["rlib"]`: a binary links it only through `app-core-rust` (one library per app; two static libraries would be two clients); the shared `rust-toolchain.toml` | Qt A0 | `cargo build`, `cargo clippy -- -D warnings`, `cargo deny` for licences |
-| M2 | Login and session: homeserver (`https` only, `.well-known` discovery), password or SSO; one session per app; the session restored when the app opens; logout deletes the store. The store key, 32 random bytes, is a sealed item of the user profile (owner 2026-11-27, D26; contract §11.4), held by `scaas-profile` in every build (D32); the Matrix password is not stored | M1 | test against a fake homeserver in the process, or a local container with a memory cap; no token in a log or an error |
+| M2 | Login and session: homeserver (`https` only, `.well-known` discovery), password or SSO; one session per open user profile, none shared between profiles (D33); the session restored when the profile opens; switching profiles closes the current client before the next opens (a test); logout deletes the store. The store key, 32 random bytes, is a sealed item of the user profile (owner 2026-11-27, D26; contract §11.4), held by `scaas-profile` in every build (D32); the Matrix password is not stored | M1 | test against a fake homeserver in the process, or a local container with a memory cap; no token in a log or an error |
 | M3 | Rooms, timeline, send: room list, paged timeline, incoming messages, send text; a new 1:1 room is encrypted; an unencrypted room carries a flag for the UI to label | M2 | two clients in a test send and receive one encrypted message; a message that cannot be decrypted shows that state, never empty |
 | M4 | Verification and key backup: cross-signing, device verification by SAS (emoji) and QR, a recovery key shown once, optional server-side key backup; an unverified device carries a flag | M3 | two test devices verify each other; history restored with the recovery key |
 | M5 **[changed]** | C ABI of `scaas-matrix` (cbindgen), one event callback, error codes by the contract; exported from `app-core-rust`'s library in every feature set, `--no-default-features` included. `app-core-rust` depends on `scaas-matrix` always and owns the one tokio runtime the client runs on | M2, R2 | header drift test; the Matrix calls are present in a `--no-default-features` build |

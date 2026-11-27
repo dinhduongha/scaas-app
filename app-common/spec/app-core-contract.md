@@ -507,15 +507,18 @@ this crate does not bring in `scaas-sdk` or `ua-rs`. The SCaaS terminal UI uses 
   vault. `CLI-UAL-01` does not concern them; every PqChat signature and key still comes from `ua-rs`.
 - No other transport and no home-made envelope: no Waku, no app-defined encryption layer.
 
-### 11.2 One stack, one client, one login
+### 11.2 One stack, one client and one login per open profile
 
 - One Matrix stack for every front-end: `matrix-rust-sdk` (`matrix-sdk` with the feature `e2e-encryption`), pinned to
   one exact stable version. No libQuotient.
-- One client and one login per app. The crate owns the session; `app-core-qt` reaches it through its C ABI,
-  `app-core-rust` and the Dioxus front-end as a crate, Flutter through the bridge.
+- **One `scaas-matrix` client per open user profile** (owner 2026-11-27, D33; was "one client and one login per app").
+  Each profile has its own Matrix login, session, store, keys and device id; nothing is shared between profiles.
+  Switching profiles closes the current client (its sync loop stopped, its store closed) before the next profile's
+  client opens. The crate owns the session; `app-core-qt` reaches it through its C ABI, `app-core-rust`, the Dioxus and
+  Tauri front-ends as a crate, Flutter through the bridge.
 - In the `scaas` build `pqchat-core` uses **that same client** as its Matrix store: it hands over an already
   PQ-encrypted, signed envelope, which is sent as a `net.scaas.pqchat.v1` event, and every such event received goes
-  back to `pqchat-core`. There is no second login and no second sync loop. So the Matrix crate, `pqchat-core`,
+  back to `pqchat-core`. Within a profile there is no second login and no second sync loop. So the Matrix crate, `pqchat-core`,
   `scaas-sdk` and `ua-rs` are linked into one Rust library in that build (`app-core-rust`, section 12).
 - In the default build a `net.scaas.pqchat.v1` event is shown as "needs the SCaaS build", never as a message.
 - The crate implements `pqchat-core`'s transport trait: that trait is how `pqchat-core` sends and receives its
@@ -528,8 +531,8 @@ this crate does not bring in `scaas-sdk` or `ua-rs`. The SCaaS terminal UI uses 
 - Homeserver: an `https` URL (`EndpointScheme` otherwise), with `.well-known` discovery. A homeserver is not a chain
   RPC: `ARCH-POS-15`'s endpoint lists do not apply, an account has one homeserver.
 - Login by password or by single sign-on in the system browser. The Matrix password is never stored.
-- The session (user id, device id, access and refresh tokens) is kept by the crate so the app restores it at start
-  without asking again. Logging out invalidates the token on the server and deletes the local store.
+- The session (user id, device id, access and refresh tokens) belongs to the user profile (D33) and is kept by the
+  crate in that profile's store, so the app restores it when the profile opens without asking again. Logging out invalidates the token on the server and deletes the local store.
 - Locking the vault does not log out of Matrix: the Matrix account is not tied to a seed. While the seeds are locked,
   chat stays available (owner 2026-11-27, D23; view-model contract section 11.1). Locking the **user profile** closes the
   Matrix client (section 11.4).
@@ -597,7 +600,8 @@ app-lib": no separate aggregating crate; "Ok, theo đề xuất, sửa mục 12 
   - How C++ reaches the SDK and the app cores is fixed by the SDK's binding spike (its task T3, question Q-B1): (a)
     UniFFI with `uniffi-bindgen-cpp`, or the fallback (b), `app-core-rust`'s own C surface, the one `scaas-matrix` already
     uses. The SDK and the app cores are not rewritten in C++.
-- **One runtime, one Matrix client, one login, one SDK instance per process**, shared by every app core.
+- **One runtime and one SDK instance per process**, shared by every app core; **one Matrix client and one login per
+  open user profile** (D33), closed before another profile opens.
 - **Secrets** (SCaaS conditions, written in the SDK spec): an app core gets key handles from the SDK, never key bytes;
   the only bytes that leave are plaintexts decrypted for the user (a revealed password, a chat message). An app core's
   signing call is refused for every SCaaS purpose and for any typed digest whose domain is a SCaaS contract or the
