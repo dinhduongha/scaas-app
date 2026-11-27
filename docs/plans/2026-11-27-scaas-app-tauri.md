@@ -54,7 +54,7 @@ and [`app-common/viewmodel/view-model-contract.md`](../../app-common/viewmodel/v
 | T6 | The webview input test: WebKitGTK (Linux), WebView2 (Windows), WKWebView (macOS), and Android WebView when mobile is opened; Telex and VNI through the OS input method (IBus; the Windows and macOS Vietnamese keyboards; Gboard and Laban Key) in the send form's memo, an account name and the chat composer | T4 | results per webview and input method written to the spike report of Qt C7 |
 | T7 | Web and extension spike: the same React UI built for a browser page and for a Manifest V3 extension over the SDK's wasm build. **Blocked** on the async core with an IndexedDB store and on passkey / WebAuthn PRF unlock (D18). The spike records: which native backend runs in wasm32 (Trust Wallet Core's wasm build or the codec compiled to wasm; neither is checked), the extension's service-worker lifecycle against a locked vault, the MV3 no-remote-code rule against the CSP of T1, and the endpoint lists from a page origin (CORS) | the async core, the IndexedDB store, WebAuthn PRF, the SDK's wasm build | a written spike report; no shipped web or extension build until the owner rules on it |
 
-Chat (as the Rust plan's F4: login, room list, timeline, verification, recovery over `app-matrix`) and the `scaas` build's
+Chat (as the Rust plan's F4: login, room list, timeline, verification, recovery over `scaas-matrix`) and the `scaas` build's
 screens (as F5) are written out in full when T4 lands; they follow sections 11 and 12 of the view-model contract.
 Mobile for Tauri is not in this plan: Flutter is the mobile front-end (D2).
 

@@ -14,7 +14,7 @@ this app uses or will use is `UNAUDITED`.
 | `app-common/` | Shared, toolkit-free material: the contract both app cores implement, the vectors, the view-model contract, the C++ transaction codec | `spec/` written; the rest arrives by task |
 | `app-core-rust/` | The Rust app core and the app's one Rust library: a crate exporting a C ABI and a flutter_rust_bridge surface. Features: `native-core` (default, the app core proper), `scaas` (`scaas-sdk`, `ua-rs`), `pqchat`, `pqvault` (the app cores, which depend on the SDK). The Flutter and Rust front-ends link it whole; Qt links it whole (`SCAAS_QT_CORE=rust`) or without `native-core` beside `app-core-qt` (`cpp`, the default) (contract section 12) | not started |
 | `app-rust/` | The Rust front-end, built with Dioxus. It links `app-core-rust` as a crate (no C ABI hop; the `scaas` feature flows through). Desktop first; it renders through the system WebView, so text input uses the OS input method | not started |
-| `app-matrix/` | The Matrix crate, toolkit-free: one `matrix-rust-sdk` client and one login per app, Matrix's own end-to-end encryption, device verification. Every front-end uses it; in the `scaas` build `pqchat-core` sends its envelopes through the same client. Directory name proposed | not started |
+| `scaas:clients/scaas-matrix` | **Not in this repository** (owner 2026-11-27, D31): the Matrix crate lives in the SCaaS repository as `clients/scaas-matrix` (working name). Toolkit-free: one `matrix-rust-sdk` client and one login per app, Matrix's own end-to-end encryption, device verification; it implements `pqchat-core`'s transport trait. Every front-end here uses it, the default build included (plain Matrix chat is not SCaaS functionality), and so does the SCaaS terminal UI; `app-core-rust` takes it pinned to a SCaaS commit | not started |
 | `app-flutter/` | The Flutter front-end, the mobile front-end; it reaches `app-core-rust` through flutter_rust_bridge | not started |
 | `app-tauri/` | The Tauri v2 front-end with a React + TypeScript UI. Its Rust side links `app-core-rust` as a crate and serves the UI through Tauri commands and events; the same UI later targets the web and a Manifest V3 browser extension over the SDK's wasm build. Directory name proposed | not started |
 | `scaas-qt-wallet-client/` | **A separate repository**, ignored by this one. The Qt front-end and `app-core-qt`, the C++ app core. A fork of the Status desktop app (MPL-2.0), branch `qt-wallet` | Tasks 1–16 of its core plan built |
@@ -24,7 +24,7 @@ The two ignored repositories are cloned into this directory by hand; this reposi
 
 ## Plans
 
-- [docs/plans/2026-11-17-scaas-app-rust.md](docs/plans/2026-11-17-scaas-app-rust.md): `app-core-rust`, `app-matrix`, `app-rust`
+- [docs/plans/2026-11-17-scaas-app-rust.md](docs/plans/2026-11-17-scaas-app-rust.md): `app-core-rust`, the Matrix crate's tasks, `app-rust`
   (Dioxus) and `app-flutter` (groups R, M, X, F). PLANNED.
 - [docs/plans/2026-11-27-scaas-app-tauri.md](docs/plans/2026-11-27-scaas-app-tauri.md): `app-tauri` (Tauri with React) and the
   web / extension spike (group T). PLANNED.

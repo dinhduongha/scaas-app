@@ -469,9 +469,8 @@ Not decided by this text; each is settled by the task named, then written back h
    mortal, period 64 blocks (view-model contract section 6).
 6. **Account list:** settled (owner 2026-11-27, D22): which accounts exist is not secret and is not in the vault; it is
    the file `accounts.json` of the view-model contract, section 3.
-7. **Matrix crate:** its directory (`app-matrix/` proposed, as a crate of its own rather than a module of
-   `app-core-rust`) and the pinned `matrix-sdk` version are set by the Matrix task group (M1, M6) and written back to
-   section 11. What a locked app shows of chat is settled (owner 2026-11-27, D23): chat stays available while the seeds
+7. **Matrix crate:** settled (owner 2026-11-27, D31): the crate is `clients/scaas-matrix` in the SCaaS repository
+   (working name). The pinned `matrix-sdk` version is set by the Matrix task group (M1) and written back to section 11. What a locked app shows of chat is settled (owner 2026-11-27, D23): chat stays available while the seeds
    are locked (section 11.3).
 8. **`scaas-rpc` Q6:** settled (b) (section 6.4).
 9. **A name for a refused endpoint-list configuration:** settled, `Argument` = 32 (section 7).
@@ -488,8 +487,10 @@ Not decided by this text; each is settled by the task named, then written back h
 
 ## 11. Chat — SPECIFIED
 
-Owner ruling 2026-11-17. The app core of sections 1 to 8 does not own chat; a separate toolkit-free crate does
-(`app-matrix/`, name proposed). Both builds and every front-end use it.
+Owner ruling 2026-11-17, location ruled again 2026-11-27 (D31). The app core of sections 1 to 8 does not own chat; a
+separate toolkit-free crate does: `scaas-matrix`, at `clients/scaas-matrix` in the SCaaS repository (working name). Both
+builds and every front-end use it, the default build included: plain Matrix chat is not SCaaS functionality, so linking
+this crate does not bring in `scaas-sdk` or `ua-rs`. The SCaaS terminal UI uses the same crate and chats plain Matrix too.
 
 ### 11.1 What each build offers
 
@@ -517,9 +518,10 @@ Owner ruling 2026-11-17. The app core of sections 1 to 8 does not own chat; a se
   back to `pqchat-core`. There is no second login and no second sync loop. So the Matrix crate, `pqchat-core`,
   `scaas-sdk` and `ua-rs` are linked into one Rust library in that build (`app-core-rust`, section 12).
 - In the default build a `net.scaas.pqchat.v1` event is shown as "needs the SCaaS build", never as a message.
-- `app-matrix` is this repository's crate and stays here (owner 2026-11-27, D27). The SCaaS repository does not depend
-  on `scaas-app`: its own tests and its terminal UI use a small Matrix transport crate of their own, in the SCaaS
-  repository. Both speak the same `net.scaas.pqchat.v1` events.
+- The crate implements `pqchat-core`'s transport trait: that trait is how `pqchat-core` sends and receives its
+  envelopes over the one client (owner 2026-11-27, D31). It lives in the SCaaS repository, so SCaaS depends on nothing in
+  `scaas-app`; `app-core-rust` takes it as a dependency pinned to a SCaaS commit. D27 (an `app-matrix` crate here and a
+  separate SCaaS transport) is superseded.
 
 ### 11.3 Login and session
 
@@ -573,9 +575,9 @@ app-lib": no separate aggregating crate; "Ok, theo đề xuất, sửa mục 12 
 
 - **`app-core-rust` is the only Rust library an app binary links.** Its features:
   - `native-core` (on by default): the app core of sections 1 to 8 (vault, native derivation and signing, backends);
-  - always: `app-matrix` (section 11) and the one tokio runtime of the app;
+  - always: `scaas-matrix` (section 11) and the one tokio runtime of the app;
   - `scaas`: `scaas-sdk`, and through it `ua-rs` and `scaas-rpc`; the SDK adopts the library's runtime;
-  - `pqchat` (implies `scaas`): `pqchat-core`, which takes `app-matrix`'s live client as its Matrix store;
+  - `pqchat` (implies `scaas`): `pqchat-core`, which takes `scaas-matrix`'s live client as its Matrix store;
   - `pqvault` (implies `scaas`): `pqvault-core`;
   - a later app core, SCaaS's or a third party's, is one more feature of the same form: it depends on `scaas-sdk`, never
     the reverse.
@@ -591,7 +593,7 @@ app-lib": no separate aggregating crate; "Ok, theo đề xuất, sửa mục 12 
     lists, the error names of section 7), so both paths serve the same UI. CI runs the Qt UI's tests on both paths; this
     adds to the cross-check of section 8, it does not replace it.
   - How C++ reaches the SDK and the app cores is fixed by the SDK's binding spike (its task T3, question Q-B1): (a)
-    UniFFI with `uniffi-bindgen-cpp`, or the fallback (b), `app-core-rust`'s own C surface, the one `app-matrix` already
+    UniFFI with `uniffi-bindgen-cpp`, or the fallback (b), `app-core-rust`'s own C surface, the one `scaas-matrix` already
     uses. The SDK and the app cores are not rewritten in C++.
 - **One runtime, one Matrix client, one login, one SDK instance per process**, shared by every app core.
 - **Secrets** (SCaaS conditions, written in the SDK spec): an app core gets key handles from the SDK, never key bytes;

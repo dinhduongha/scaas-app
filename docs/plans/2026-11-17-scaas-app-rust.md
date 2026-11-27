@@ -2,7 +2,7 @@
 
 Status: **PLANNED**. Nothing in this file is built. Everything cryptographic these tasks use is `UNAUDITED`.
 
-This file is the reference for groups R (`app-core-rust`), M (`app-matrix`), X (`app-rust`, Dioxus) and F (`app-flutter`).
+This file is the reference for groups R (`app-core-rust`), M (`scaas-matrix`), X (`app-rust`, Dioxus) and F (`app-flutter`).
 Groups R, M and X come from the Qt repository's plan, `scaas-qt-wallet-client/docs/superpowers/plans/2026-11-17-scaas-app-next.md`
 (version 8), translated with their task ids and then updated by the owner's rulings below. Group F is new. Owner 2026-11-17: "Ok,
 theo đề xuất, chuyển sang scaas-app" (OK, as proposed, move to scaas-app). The Qt plan keeps groups A (docs), B (`app-core-qt`, the
@@ -38,7 +38,7 @@ Dioxus does. Qt B9 and B10 are done; the view-model contract X2 and F2 read is
    go through the SDK's `EvmTx`; every other chain is encoded by backend (a) or (b) and signed by the SDK's guarded raw entry.
    `cosmos` and `gram` are an open point (contract section 10, point 11).
 5. One runtime, one Matrix client, one SDK instance per process.
-6. `pqchat-core` takes `app-matrix`'s live client. That replaces M7's former wording.
+6. `pqchat-core` takes `scaas-matrix`'s live client. That replaces M7's former wording.
 
 ## Shared constraints
 
@@ -89,7 +89,7 @@ Starts when Qt plan A0 is done. Runs in parallel with Qt group B, reported apart
 | R8 | Cross-check of the two cores, one CI job in the Qt repository: check out this repository at a pinned commit, build `app-core-rust` with `native-core`, read `app-common/vectors/` | R3–R6, Qt B5 | same mnemonic → same addresses; same unsigned transaction → same bytes (randomized schemes: signatures cross-verified); vault both ways; one negative row per chain. The two-path CI of Qt C8 adds to this gate; it does not replace it |
 | R9 **[changed]** | flutter_rust_bridge over the library's surface; in a `scaas` build the SDK's generated surface (SDK T20) is part of the same library | R2; when group F starts | `dart test` on the Linux `.so` |
 | R10a **[changed: R10 split]** | Feature `scaas`: `scaas-sdk` as a dependency, and through it `ua-rs` and `scaas-rpc`; one SDK instance per process, on the library's one runtime. The SDK opens the vault v1 file itself (Q-A1 (a)): under `scaas` the core's own seed-opening path is not compiled, and backends (a) and (b) get no `unlock`; they encode and assemble only. Backend (c) by contract section 4, rule 5: `evm` and `hedera` encoded and signed by the SDK's `EvmTx`; `bitcoin`, `near`, `solana`, `stellar`, `sui`, `aptos`, `polkadot`: the preimage built by (b) or (a), signed by the SDK's guarded raw entry, the transaction assembled by the backend. `cosmos` and `gram` are not mapped: open point 11 of contract section 10, a question for the SCaaS owner; the task stops there and never opens the seed in the core instead. Without `native-core` (the Qt `cpp` path) the feature links the SDK and its binding surface only; backend (c) is then `app-core-qt`'s (Qt C2) | G0, ua-rs-native, SDK T3, T4, T11, T19; R3–R6 | as Qt C1, C2: ABI version and feature bits checked at load, the `vectors` bit off; R8's rows pass through (c) for every mapped chain; a symbol test: no seed-opening call of the core in a `scaas` build; the preimage only from a transaction built in this process; the review shows the decoded transaction before signing; no raw path for an EVM key or a UA key |
-| R10b **[new, from R10]** | Feature `pqchat` (implies `scaas`): `pqchat-core` as a dependency; it takes `app-matrix`'s live client (M7) and runs on the library's runtime | R10a, M7, pqchat-core, SDK T21 | one login serves Matrix chat and PqChat; `cargo tree` holds one `matrix-sdk`; without the feature, no `pqchat` symbol |
+| R10b **[new, from R10]** | Feature `pqchat` (implies `scaas`): `pqchat-core` as a dependency; it takes `scaas-matrix`'s live client (M7) and runs on the library's runtime | R10a, M7, pqchat-core, SDK T21 | one login serves Matrix chat and PqChat; `cargo tree` holds one `matrix-sdk`; without the feature, no `pqchat` symbol |
 | R10c **[new, from R10]** | Feature `pqvault` (implies `scaas`): `pqvault-core` as a dependency. This is pqvault V11 | R10a, pqvault V10, SDK T21 | `cargo tree`: `pqvault-core` reaches keys and nodes only through `scaas-sdk`; one SDK instance shared with R10a and R10b; without the feature, no `pqvault` symbol |
 | R11 **[new]** | The Qt-facing build: `cargo build --no-default-features` plus the features the Qt build asks for (none, `scaas`, `pqchat`, `pqvault`), one static library for Matrix, the SDK and the app cores. A check script (name proposed: `scripts/check-no-native-core.sh`) lists the library's symbols and refuses a `native-core` symbol: a C ABI name of R2's `native-core` calls, a Rust symbol under the crate's `native-core` module, a TxCodec or Trust Wallet Core symbol | R2, M5 | the check passes for each Qt-facing feature set; positive control: it fails on a default-features build, and that red run is recorded; Qt C8 runs it in the Qt build |
 
@@ -104,26 +104,30 @@ What changed in meaning against the Qt plan's version 8:
   T3, T4, T11, T19 and `ua-rs-native`.
 - **R11:** new; it is the build check of ruling 3.
 
-## Group M: Matrix chat (`app-matrix`, D5)
+## Group M: Matrix chat (`scaas-matrix`, D5)
 
-Does not wait for SCaaS. The crate is in this repository, directory `app-matrix/` (proposed; no toolkit). M6 is the Qt part: its
-code and commits are in the Qt repository. Contract: section 11.
+Does not wait for the SCaaS SDK. **Location (owner 2026-11-27, D31):** the crate is `scaas-matrix`, at `clients/scaas-matrix`
+in the SCaaS repository (working name), not in this repository: one `matrix-rust-sdk` client and one login per app,
+implementing `pqchat-core`'s transport trait; every front-end here, the default build included, and the SCaaS terminal UI
+(which chats plain Matrix too) use it. M1–M4 and the trait side of M7 are therefore SCaaS-repository work; they stay
+listed here until the SCaaS plan takes them, and their commits land there. `app-core-rust` depends on the crate pinned to a
+SCaaS commit. M5 is this repository's, M6 the Qt repository's. Contract: section 11.
 
 | Task | Work | Depends on | Gate |
 |---|---|---|---|
-| M1 **[changed]** | Crate frame `app-matrix`: `matrix-sdk` pinned to exactly one stable version with `=` (check the current one when the task runs), feature `e2e-encryption` and the SQLite store; `crate-type = ["rlib"]`: a binary links it only through `app-core-rust` (one library per app; two static libraries would be two clients); the shared `rust-toolchain.toml` | Qt A0 | `cargo build`, `cargo clippy -- -D warnings`, `cargo deny` for licences |
+| M1 **[changed; SCaaS repository, D31]** | Crate frame `scaas-matrix` (`scaas:clients/scaas-matrix`; was `app-matrix` here): `matrix-sdk` pinned to exactly one stable version with `=` (check the current one when the task runs), feature `e2e-encryption` and the SQLite store; `crate-type = ["rlib"]`: a binary links it only through `app-core-rust` (one library per app; two static libraries would be two clients); the shared `rust-toolchain.toml` | Qt A0 | `cargo build`, `cargo clippy -- -D warnings`, `cargo deny` for licences |
 | M2 | Login and session: homeserver (`https` only, `.well-known` discovery), password or SSO; one session per app; the session restored when the app opens; logout deletes the store. The store key, 32 random bytes, is a sealed item of the user profile (owner 2026-11-27, D26; contract §11.4 and its §10 point 12 for the default build); the Matrix password is not stored | M1 | test against a fake homeserver in the process, or a local container with a memory cap; no token in a log or an error |
 | M3 | Rooms, timeline, send: room list, paged timeline, incoming messages, send text; a new 1:1 room is encrypted; an unencrypted room carries a flag for the UI to label | M2 | two clients in a test send and receive one encrypted message; a message that cannot be decrypted shows that state, never empty |
 | M4 | Verification and key backup: cross-signing, device verification by SAS (emoji) and QR, a recovery key shown once, optional server-side key backup; an unverified device carries a flag | M3 | two test devices verify each other; history restored with the recovery key |
-| M5 **[changed]** | C ABI of `app-matrix` (cbindgen), one event callback, error codes by the contract; exported from `app-core-rust`'s library in every feature set, `--no-default-features` included. `app-core-rust` depends on `app-matrix` always and owns the one tokio runtime the client runs on | M2, R2 | header drift test; the Matrix calls are present in a `--no-default-features` build |
-| M6 **[changed]** | Qt (Qt repository): `src/chat/ChatController.*` and the C++ model over M5's C ABI; callbacks reach the GUI thread by queued signal; the fork's chat screen wired by the view-model contract. The default build links `app-core-rust` built without `native-core` (R11) for Matrix, not `app-matrix` on its own; check F-13 | M5, R11, Qt B9, B10 | `tst_chat_controller` with a fake core; the default build links together with TWC and `sr25519_ffi`; R11's check passes; QML holds no token |
-| M7 **[changed]** | The PqChat attachment: `pqchat-core`, an app core above the SDK, takes `app-matrix`'s live client inside `app-core-rust` with the feature `pqchat` (contract section 11.2, SDK spec section 12.1). `app-matrix` hands out the client, delivers every `net.scaas.pqchat.v1` event to the attached `pqchat-core`, and at logout lets it release first. The attachment, its release, the shared runtime and events that arrive while a seed is locked are `pqchat-core`'s rules. In the default build an event of that type shows as "needs the SCaaS build", never as an ordinary message | M3, pqchat-core | `pqchat` build: one login serves both; `cargo tree` holds one `matrix-sdk`; logout waits for the release (a test); the default build has no `pqchat` symbol |
+| M5 **[changed]** | C ABI of `scaas-matrix` (cbindgen), one event callback, error codes by the contract; exported from `app-core-rust`'s library in every feature set, `--no-default-features` included. `app-core-rust` depends on `scaas-matrix` always and owns the one tokio runtime the client runs on | M2, R2 | header drift test; the Matrix calls are present in a `--no-default-features` build |
+| M6 **[changed]** | Qt (Qt repository): `src/chat/ChatController.*` and the C++ model over M5's C ABI; callbacks reach the GUI thread by queued signal; the fork's chat screen wired by the view-model contract. The default build links `app-core-rust` built without `native-core` (R11) for Matrix, not `scaas-matrix` on its own; check F-13 | M5, R11, Qt B9, B10 | `tst_chat_controller` with a fake core; the default build links together with TWC and `sr25519_ffi`; R11's check passes; QML holds no token |
+| M7 **[changed; D31]** | The PqChat attachment: `scaas-matrix` implements `pqchat-core`'s transport trait; `pqchat-core`, an app core above the SDK, takes `scaas-matrix`'s live client inside `app-core-rust` with the feature `pqchat` (contract section 11.2, SDK spec section 12.1). `scaas-matrix` hands out the client, delivers every `net.scaas.pqchat.v1` event to the attached `pqchat-core`, and at logout lets it release first. The attachment, its release, the shared runtime and events that arrive while a seed is locked are `pqchat-core`'s rules. In the default build an event of that type shows as "needs the SCaaS build", never as an ordinary message | M3, pqchat-core | `pqchat` build: one login serves both; `cargo tree` holds one `matrix-sdk`; logout waits for the release (a test); the default build has no `pqchat` symbol |
 
 What changed in meaning:
 
 - **M1:** no static library of its own; only `app-core-rust` is linked into a binary.
 - **M5:** the C ABI ships inside `app-core-rust`'s library, with `native-core` on or off; the runtime belongs to that library.
-- **M6:** the Qt default build links `app-core-rust` without `native-core`, not `app-matrix`.
+- **M6:** the Qt default build links `app-core-rust` without `native-core`, not `scaas-matrix`.
 - **M7:** was "`app-matrix` lets `pqchat-core` send and receive `net.scaas.pqchat.v1` events through the same client"; now
   `pqchat-core` takes the live client and owns the attachment rules. Its dependency G3 (`pqchat-core` plus an SDK module `chat`)
   became `pqchat-core` alone: the SDK has no `chat` module.
@@ -153,7 +157,7 @@ flutter_rust_bridge (R9). A frame: each task is written out in full when its dep
 | F1 | Project frame over FRB: Flutter stable and FRB each pinned to one version (FRB the one of R9); the library loaded, its ABI version and feature bits checked at load (`AbiMismatch`), the `vectors` bit off in a release; Linux desktop first, then Android, then iOS | R9 | `flutter test` on Linux; the app starts on Linux; the Android build of the library recorded (D2: Flutter must show FRB builds for Android and iOS) |
 | F2 | The view model: Dart models, actions, events and flow states by `app-common/viewmodel/view-model-contract.md` | F1, Qt B10 | one test per screen's flow over a fake core; no name outside the contract |
 | F3 | Screens for the vault (create, import with the `short_seed` warning, unlock, lock), accounts and receive, send with review (the decoded transaction shown before `sign`) | F2, R3–R7 | the same test mnemonic gives the same addresses as the Qt front-end; a vault written here opens in the Qt front-end; no signing call other than `sign(chain, unsignedTx)`; Telex and VNI on a real device (D2), recorded in Qt C7's spike report |
-| F4 | Chat over `app-matrix`, through R9: login, room list, timeline, send, device verification, recovery key (contract section 11.6); an unencrypted room labelled; a Matrix conversation never shown as post-quantum | F2, M2–M5 | M3's two-client test through the Flutter layer; an undecryptable message shown as such |
+| F4 | Chat over `scaas-matrix`, through R9: login, room list, timeline, send, device verification, recovery key (contract section 11.6); an unencrypted room labelled; a Matrix conversation never shown as post-quantum | F2, M2–M5 | M3's two-client test through the Flutter layer; an undecryptable message shown as such |
 | F5 | The `scaas` build's screens: UA accounts, `mtx*` review with named fields and job state, PqChat (1:1 first), PqVault, Zether and PQZ balances as two separate fields | F3, F4, R10a–R10c, SDK T20 | a build without `scaas` has no SCaaS symbol; each screen lands with its SDK module's task |
 
 ## Group VM: `app-viewmodel` (view-model types, presenter, flow fixtures) [new]
@@ -176,7 +180,7 @@ they exist.
 | VM7 | Replay at the rendering level, per toolkit: Qt (each model's role names equal the generated list; a generic keyed-diff list adapter), Flutter (a widget test per state), React (a Testing Library test per state), Dioxus (a render to text per state) | VM6; Qt M6, X2, F3, Tauri T4 | for every fixture state, the screen shows every role the contract lists for it |
 
 The SCaaS terminal UI replays the same fixtures from the SCaaS repository at a pinned `scaas-app` commit (D24): a data
-dependency, no Cargo dependency of SCaaS on this repository (D27). That task is planned on the SCaaS side, not here.
+dependency, no Cargo dependency of SCaaS on this repository (D31). That task is planned on the SCaaS side, not here.
 
 ## Order and dependencies
 
