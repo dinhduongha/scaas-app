@@ -607,6 +607,9 @@ app-lib": no separate aggregating crate; "Ok, theo đề xuất, sửa mục 12 
   signing call is refused for every SCaaS purpose and for any typed digest whose domain is a SCaaS contract or the
   registry. If the SDK cannot meet both, the app core stays inside the SDK.
 - **The default build** links no SCaaS functionality: no `scaas-sdk`, no `scaas-rpc`, no app core (`pqchat-core`,
-  `pqvault-core`). It links `scaas-profile` and `scaas-matrix` (D32), and through `scaas-profile` the `ua-rs` crate, for
-  the profile store only: no SCaaS kind is derived, signed or encoded in that build, and `ua-rs` is not a native backend
-  there (section 4: backend (c) exists only in the `scaas` build).
+  `pqvault-core`). It links `scaas-profile` and `scaas-matrix` (D32). **It links no SDK and no SCaaS signing code;
+  `ua-rs` is present only with its profile-crypto features** (owner 2026-11-27, D34): `scaas-profile` depends on it with
+  `default-features = false, features = ["user-profile"]`, the `key-handles` layer (arena, handles, AEAD, HKDF,
+  Argon2id); no `wallet`, `pq`, `signers`, kind or native backend is compiled in, and `ua-rs` is not a native backend
+  there (section 4: backend (c) exists only in the `scaas` build). `cargo tree -e features` of the default build shows
+  no `wallet` feature.

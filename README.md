@@ -67,8 +67,10 @@ Variants are chosen by compile-time options only. Nothing is generated to drop f
 
 The default build links no `scaas-sdk` and no SCaaS functionality. It links two SCaaS crates that carry none
 (owner 2026-11-27, D31, D32): `scaas-matrix` for chat and `scaas-profile` for the user-profile store, so the Matrix
-session key and the profile's settings persist without the SDK; `scaas-profile` brings `ua-rs` in for that store only,
-never as a signer of a SCaaS kind or a native backend. It has native accounts and ordinary Matrix chat with Matrix's
+session key and the profile's settings persist without the SDK. **The default build links no SDK and no SCaaS signing
+code; `ua-rs` is present only with its profile-crypto features** (owner 2026-11-27, D34): `scaas-profile` takes it with
+`default-features = false, features = ["user-profile"]` (the `key-handles` layer: arena, handles, AEAD, HKDF, Argon2id),
+so no `wallet`, `pq`, `signers`, kind or native backend is compiled in. It has native accounts and ordinary Matrix chat with Matrix's
 own end-to-end encryption (Olm / Megolm: classical, not post-quantum). The `scaas` build adds PqChat beside it. There
 is one Matrix stack for every front-end, `matrix-rust-sdk`; no libQuotient, no Waku. Switching a flag or a backend
 never changes an account: the vault belongs to the app, and the same mnemonic gives the same addresses in every build.
