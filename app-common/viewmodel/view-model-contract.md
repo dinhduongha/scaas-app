@@ -1304,7 +1304,7 @@ Rules:
   events aside), waits behind the unlock, and is dropped with `BridgeRequestGone` when the profile locks.
 - A pending request starts nothing by itself: no read, no proof, no signature before the user opens it.
 
-## 13. Gate — SPECIFIED## 13. Gate — SPECIFIED
+## 13. Gate — SPECIFIED
 
 Direction (owner 2026-11-27, D24, D30; PLANNED, the Rust plan's group VM): this text becomes the crate `app-viewmodel`
 in this directory (types and a shared presenter for the flows) and flow fixtures in `flows/<screen>/<name>.json`, replayed
