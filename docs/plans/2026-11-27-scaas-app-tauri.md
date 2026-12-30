@@ -13,8 +13,14 @@ the same UI. Owner rulings 2026-11-27, recorded as D17 to D20 in the Qt reposito
   §5, §7.2 and §13, marks the browser row PLANNED for that reason) and passkey / WebAuthn PRF instead of an OS keychain.
   Those are dependencies; this plan does not build them.
 - **D20:** the UI is written from the view-model contract and our own design; no Status file is translated into it.
+- **D35, D36, D37 (owner 2026-12-29;** recorded in [the Rust plan](2026-11-17-scaas-app-rust.md#decisions-recorded-here)**):**
+  layouts and behaviour are learned from the Status app's source, written again (D35; D20 stands: no file is
+  translated here); Dioxus serves desktop and phones (D36); the web renders on the client only, with no server-side rendering (D37).
+- **D38, D39 (owner 2026-12-30;** recorded in the same table**):** the web target and the extension come **before**
+  the Tauri desktop package; the end-user dApp of the SCaaS repository's `docs/clients/app.md` (its screens 1 to 15)
+  moves to this React UI, and the SCaaS repository keeps only the node console.
 
-Ids: T1–T7 are tasks of this file; R, M, X and F are tasks of [2026-11-17-scaas-app-rust.md](2026-11-17-scaas-app-rust.md);
+Ids: T1–T6, T8–T18 and WT1–WT9 are tasks of this file (T7, the web spike, is replaced by WT1–WT9); R, M, X and F are tasks of [2026-11-17-scaas-app-rust.md](2026-11-17-scaas-app-rust.md);
 "Qt B10" is task B10 of the Qt repository's plan. The contracts are [`app-common/spec/app-core-contract.md`](../../app-common/spec/app-core-contract.md)
 and [`app-common/viewmodel/view-model-contract.md`](../../app-common/viewmodel/view-model-contract.md).
 
@@ -52,11 +58,152 @@ and [`app-common/viewmodel/view-model-contract.md`](../../app-common/viewmodel/v
 | T4 | Native screens: onboarding and unlock (create, import with the `short_seed` warning, unlock, lock), accounts, receive, send with review (the decoded transaction shown before `sign`), activity, settings with the endpoint lists, backup | T3, R3–R7 | the same test mnemonic gives the same addresses as the Qt front-end; a vault written here opens in the Qt front-end and the reverse; no signing call other than `sign(chain, unsignedTx)`; an end-to-end test on Linux through the webview's WebDriver (`tauri-driver`) for create, unlock, receive and send-to-review |
 | T5 | Secure storage and the biometric gate: the vault file in the app's data directory; the key-encryption key behind the OS: the OS keychain from the Rust side (`keyring-rs`) or the Tauri stronghold plugin on desktop; the Tauri biometric plugin where it exists (Android, iOS, macOS), else the keychain's own prompt. The vault passphrase is never stored in clear | T1, T4 | a vault written here opens in the Qt front-end; a failed or cancelled biometric check leaves the vault locked; no passphrase or key bytes in any file the app writes (a test scans the data directory after a session) |
 | T6 | The webview input test: WebKitGTK (Linux), WebView2 (Windows), WKWebView (macOS), and Android WebView when mobile is opened; Telex and VNI through the OS input method (IBus; the Windows and macOS Vietnamese keyboards; Gboard and Laban Key) in the send form's memo, an account name and the chat composer | T4 | results per webview and input method written to the spike report of Qt C7 |
-| T7 | Web and extension spike: the same React UI built for a browser page and for a Manifest V3 extension over the SDK's wasm build. **Blocked** on the async core with an IndexedDB store and on passkey / WebAuthn PRF unlock (D18). The spike records: which native backend runs in wasm32 (Trust Wallet Core's wasm build or the codec compiled to wasm; neither is checked), the extension's service-worker lifecycle against a locked vault, the MV3 no-remote-code rule against the CSP of T1, and the endpoint lists from a page origin (CORS) | the async core, the IndexedDB store, WebAuthn PRF, the SDK's wasm build | a written spike report; no shipped web or extension build until the owner rules on it |
 
-Chat (as the Rust plan's F4: login, room list, timeline, verification, recovery over `scaas-matrix`) and the `scaas` build's
-screens (as F5) are written out in full when T4 lands; they follow sections 11 and 12 of the view-model contract.
-Mobile for Tauri is not in this plan: Flutter is the mobile front-end (D2).
+Mobile for Tauri is not in this plan: phones are Dioxus's (D36) and Flutter's (group F).
+
+### Chat and SCaaS screens (written out 2026-12-29 from the completed contract)
+
+Files: `app-tauri/ui/src/screens/<name>/` (the store of T3, the React components, their tests); no new command beyond
+T2's rule (one per contract action). **The common gate of every row:** every fixture state of the screen renders, in a
+Testing Library test, at a **wide** (1280 px) and a **narrow** (360 px) viewport with every role the contract lists
+and an accessible name on each control; every name of the section has an English and a Vietnamese text; text from
+another party is rendered as a text node (no `dangerouslySetInnerHTML` anywhere, a lint rule); no secret in a store
+(the canary test). The window of a desktop app can be narrow, and the web target runs on phones, so both sizes are
+required here too. The layout rules are the Dioxus spec's section 5 (one threshold, list-and-detail, dialog or sheet,
+one `back`); the shared components are its section 6, written in React.
+
+| Task | Screen (contract) | Required properties beyond the common gate | Depends on | Gate |
+|---|---|---|---|---|
+| T8 **[new]** | Shared components and shell, **before T4's screens are finished and before any row below**: the list of the Dioxus spec §6 in React; the rail and the bottom bar; our own tokens and icons (the same set and licence as `app-rust`) | as the Rust plan's XC1 and XC2 | T3 | a test per component and state; a story page for each (development builds only) |
+| T9 **[new]** | Chat: login, recovery, verification (§11.1, §11.4); room list (§11.2); conversation (§11.3) | no token or recovery key in a store; an unencrypted room labelled; the list windowed; an undecryptable message shown as such; a link opens only through the confirmation that shows the whole URL, by the Rust side; Enter sends on a desktop and breaks the line with a software keyboard; no key acts during composition | T8, M2–M5, R13 | M3's two-client test through this layer; a message with markup and a `javascript:` link is inert |
+| T10 **[new]** | Chat's message features (§11.5) | each lands with its `scaas-matrix` task (M8–M11) and is absent before | T9 | the fixtures of each |
+| T11 **[new]** | User profiles (§12.2); the operation: review, quote, confirm, job state (§12.1) | a hidden profile opened by a typed name only; every named field a line; a fee of 0 shown; a changed payer or quote empties what was shown; in flight never an end; no key confirms by default | T8, R12, R17, VM8 | VM8 `profiles`, `review` |
+| T12 **[new]** | UA accounts and registration (§12.3); tokens (§12.4); gas-fee accounts (§12.14) | as the Rust plan's X6b, X6c, X6d | T11 | their fixtures |
+| T13 **[new]** | Zether balance (§12.5); PQZ balance (§12.6) | read only on request; two stores that share no type; nothing follows from an amount | T11 | opening and waiting makes no command call (a bridge spy) |
+| T14 **[new]** | The Zether pool (§12.7); the PQZ pool (§12.8) | the twelve properties each; one figure; a scan only on its action; no notification; the view key in no store and never through the webview: the Rust side writes the file | T13; the SDK client calls Parts 4, 5 | VM8 `zether-pool`, `pqz-pool` |
+| T15 **[new]** | Taxed payment and invoice (§12.9) | no default selection; an invoice makes no request; a bound never as one figure | T14; the SDK client calls Parts 1 to 3, `scaas-qr` | VM8 `tax` |
+| T16 **[new]** | DEX (§12.10); token administration (§12.11) | as X6j, X6k | T11 | their fixtures |
+| T18 **[new; D39]** | What the moved dApp has and the view-model contract lacks, **the contract first**: a token catalogue browser (factory versions and a token's views), the passkey and recoverable-account flows (create a `webauthn-p256` UA or a `SmartKeyAccount`, add a key or an origin, guardian, backup status, "find my account"), the minimal approvers (`msig`) registration, funding a meta account. Each becomes a section of the contract (written by its writer, reviewed), then a screen here and in group X | each is the SDK's call and its review; nothing signs outside the SDK; a passkey's relying-party id is the deployment's, never a constant | T11, T12; the contract's new sections | their fixtures, both sizes |
+| T17 **[new]** | PqChat (§12.12); PqVault (§12.13) | as X6l, X6m: never mixed with Matrix rooms; two chain fields; a secret field a placeholder until its reveal | T9, T11, R10b, R10c | VM8 `pqchat`, `pqvault`; the canary test |
+
+## The web target (D18, D37): tasks in place of the spike T7
+
+**D37 (owner 2026-12-29):** the web app renders on the client only. It is a **static single-page app**: a set of
+files. No Node server, no server components, no hydration, no pre-rendering of anything about a user; nothing the app
+shows passes through a server of ours. The files can be served by any static host, from a local folder, or packed into
+the extension. D18 stands: the web and the extension are this React UI over the SDK's wasm build.
+
+### What exists in SCaaS `dev` (at `c54b7b65d`, read 2026-12-29; all `UNAUDITED`)
+
+| Piece | State |
+|---|---|
+| The SDK's wasm binding | **BUILT**: feature `wasm` (wasm-bindgen over the async API), `clients/scaas-sdk/src/wasm.rs`, `bindings/js` with the package entry `bindings/js/web/index.js` |
+| Custody of both pools' secrets in the browser | **BUILT** for the Zether pool and the PQZ pool (`src/wasm/custody.rs`; the SDK doc's "pool secrets in the browser") |
+| `pqchat-transport` on wasm32 | **Builds** (CLI-MTX-0011 says so); it is the trait and its conformance test, no Matrix crate |
+| The browser rules for signing | **SPECIFIED** (CLI-SDK-0037): the web build and the extension sign only through the SDK; the extension's key host; re-opening from a session key in `storage.session` on Firefox and Safari; the accepted passkey residual |
+| KDF bounds in a browser | **SPECIFIED**: the profile's Argon2id memory is bounded to 256 MiB on mobile and in a browser |
+
+### What is missing, who owns it, in order
+
+| # | Missing piece | Owner component | Why it is needed | Order |
+|---|---|---|---|---|
+| W-a | An async core of `scaas-profile` with an IndexedDB store (the native one is synchronous over files and an OS lock) | SCaaS: `scaas-profile` / the SDK's `user-profile` (PLANNED there) | profiles, seeds, settings and the Matrix store key in a browser | 1 |
+| W-b | Passkey / WebAuthn PRF unlock of a profile, with the passphrase always as the other way | SCaaS: `scaas-profile` + the SDK (the vault's PRF unlock of a seed is built natively; the profile's browser path is not) | no OS keychain in a browser | 2, with W-a |
+| W-c | The SDK's browser store and the one-holder rule without an OS lock (Web Locks) | SCaaS: `scaas-sdk` (PLANNED) | two tabs over one profile | 2 |
+| W-d | `scaas-matrix` on wasm32: `matrix-sdk` with `js` and `indexeddb`, its store opened with the profile's store key | SCaaS: `scaas-matrix` (CLI-MTX-0011, PLANNED) | chat on the web | 3 |
+| W-e | A native-chain backend on wasm32 for the default build's accounts (the transaction codec or Trust Wallet Core compiled to wasm; neither is checked) | this repository: `app-core-rust` / `app-common` | native accounts without the `scaas` build | 3; not needed by a `scaas`-only web build, where the SDK signs |
+| W-f | `pqchat-core` and `pqvault-core` on wasm32 | SCaaS: each core (not checked in `dev`) | PqChat and PqVault on the web | 4 |
+| W-g | CORS on the endpoints of a chain profile's lists: a page can only read a node, a gateway or a homeserver that allows its origin | each endpoint's operator; the node's and the gateway's CORS rule is SCaaS's (`docs/node/gateway.md`); a public RPC that refuses is simply not usable from a page | every read and send | checked in WT1, per endpoint |
+| W-h | The view-model crate's presenter on wasm32 and a driver over the SDK's JS binding instead of `app-core-rust` | this repository: `app-viewmodel` (VM4 gives the types; the driver is new) | the same flows without Tauri commands | 1 |
+
+### Tasks
+
+| Task | Work (required properties) | Depends on | Gate |
+|---|---|---|---|
+| WT1 **[replaces T7's first half]** | The static build: the same React UI built by Vite into files only (`app-tauri/ui` with a `web` target). Properties: no server code in the tree; no network request at load other than the app's own files; a bridge with the same command names as T2, backed by the wasm driver (W-h); subresource integrity on every script and style the page loads; a strict CSP in a meta tag and in a headers file for hosts that take one; the CORS answer of every endpoint in the bundled lists recorded | T3, W-h | the build output holds only static files (a test lists them); loading the page with the network recorded shows only same-origin requests; the fixtures replay through the wasm driver under `node --test` (VM6) |
+| WT2 | Profiles in the browser: W-a and W-b behind the same view-model names (§12.2), with `unlockKind` `passkey`. Properties: the passphrase always works; nothing secret in `localStorage`, `sessionStorage`, a cookie or the Cache API; IndexedDB holds only sealed items; the page asks for persistent storage and says what was answered | WT1, W-a, W-b | a profile made, locked, opened by passkey and by passphrase in a headless browser; a scan of every store after a session finds no canary |
+| WT3 | **Proving in a Web Worker**: every proof, key derivation and scan runs in a dedicated worker with the SDK's wasm; the page stays responsive; the secret stays in the worker that holds the SDK and is never posted to the page. Properties: one SDK instance per profile, in one worker; `proving` cannot be cancelled and reports no invented progress; the memory a proof needs in wasm32 (a 4 GiB address space, less on phones) is **unmeasured** and is measured here per operation and browser | WT2 | a transfer of each family proves in the worker in Chromium, Firefox and Safari; a run summary with time and peak memory; an operation that does not fit is a finding with numbers |
+| WT4 | **A tab closed or put to sleep during a proof or a scan.** Properties: nothing was signed before the proof ended, so a closed tab loses only the work; a signed operation's send is resumed by the SDK at the next open and is never drawn as failed; a scan is not started again by the app at return; a `beforeunload` notice only while `proving` or `sending`; a frozen background tab's state on return is what the SDK kept | WT3 | a headless test closes the page mid-proof and mid-send: after reopening, no operation is shown that was not signed, and the signed one is `inFlight` |
+| WT5 | **Two tabs over one profile.** Properties: one holder a profile (a Web Lock named by the profile id; `ProfileBusy` in the second tab, with "use the other tab"); no shared worker that would let two pages drive one SDK; a tab that crashed releases the lock | WT2, W-c | two pages in one browser context: the second gets `ProfileBusy`; after the first closes, the second opens |
+| WT6 | **Storage evicted or cleared.** Properties: the app says at every open whether storage is persistent; a missing profile is reported as missing, never as a first run that silently makes a new one over a remembered name. **Lost for good without the user's own backup:** every seed and imported key (so every account and every fund they control), the pools' secrets that are not derived from a seed, the Matrix session and its keys (messages unreadable without the recovery key), the app's lists and settings, the sellers' read marks. **Restored from chain state after the words are typed again:** UA accounts and their registrations, token and confidential balances, the pools' notes by a scan on the user's request (where the note's secrets derive from the seed or the user kept the opening), PqChat sessions and messages (state-only recovery), PqVault vaults and items. The backup flow and the profile's export are offered before the first value is received | WT2 | a test clears the origin's storage: the next open reports the loss and offers import and restore, and creates nothing by itself |
+| WT7 | Chat, PqChat and PqVault on the web: W-d, then W-f, behind T9, T10 and T17's screens | WT2, W-d, W-f | M3's two-client test in two browser contexts |
+| WT8 **[replaces T7's second half]** | The extension (Manifest V3): the same static files packed, no remote code (MV3's rule and our CSP agree), the key host and the service worker's life against a locked profile by CLI-SDK-0037; a page that asks the extension to sign gets the review in the extension's own window, never in the page | WT1–WT5 | the extension loads unpacked in Chromium and Firefox; a signing request from a test page shows the review in the extension; the worker being stopped mid-review signs nothing |
+| WT9 | The web's own layout pass: every screen at the narrow size in a phone's browser, with the software keyboard, Telex and VNI (Gboard, the iOS keyboards), safe areas | T8–T17, WT1 | the Dioxus spec §14's table for the mobile browsers, in the spike report |
+
+No shipped web or extension build until the owner rules on it (D18's standing condition), and none of WT2 to WT8 starts
+before its SCaaS piece exists.
+
+### What a web page that holds keys can and cannot promise
+
+Said plainly, because users will be told this on the page itself.
+
+- **A static host still delivers the code at every load.** Whoever controls the host, its account, its DNS or a TLS
+  certificate for its name can serve changed JavaScript to one user, once, and take the passphrase and the keys at the
+  next unlock. Nothing in the page can detect that, because the page is what was replaced. This is the standing
+  weakness of every web wallet and it is not removed by anything below.
+- **A strict CSP** stops injected markup or a compromised dependency from loading or sending to another origin. It does
+  nothing against a changed file from our own origin.
+- **Subresource integrity** pins the scripts and the wasm that the first document loads. The first document itself has
+  no integrity check: whoever replaces it replaces the hashes too.
+- **Reproducible builds and published hashes** let anyone verify that a given set of files is the build of the tagged
+  source, and let a careful user or a watcher compare what the host serves with it. They protect only those who check,
+  and only at the moment they check. Reproducibility of this build is an aim and is **unmeasured**.
+- **A service worker** that pins the files after the first load would narrow the window to the first visit and to
+  updates, at the cost of a second thing that can be wrong; it is not in D37's "files only" in spirit unless the owner
+  says so (question Q-W3; default: none).
+- **Self-hosting and the local file:** the same files served by the user's own host, or opened from disk where the
+  browser allows the needed APIs, move the trust to the user. The verify script is the tool for that.
+- **The extension improves this in one respect:** its code is installed once, as a package the store signed and the
+  browser pins until an update, and MV3 forbids remote code. A hostile update is still possible (through the store
+  account), but it is one event for everyone, visible and reviewable, not a silent per-user swap. The extension does
+  not help against a hostile other extension with host permissions over a page (the residual CLI-SDK-0037 accepts).
+- **The desktop and phone apps** are stronger still: installed code, the operating system's key store, no page origin.
+  The web page should say so and offer them for larger values.
+- Not affected by any of this: the contracts check every write themselves. A changed page can steal keys and sign as
+  the user; it cannot make a relayer forge or alter a signed operation.
+
+### Overlap with the SCaaS repository's app (`docs/clients/app.md`)
+
+That document specifies a React single-page app, "console and dApp" (CLI-APP-0001 to CLI-APP-0028; **SPECIFIED, not
+built**): screens 1 to 15 are the end-user dApp over `clientkeys` and extension wallets, screens 16 to 26 the node
+console over the admin API. **D39: screens 1 to 15 move here; the SCaaS repository keeps 16 to 26.** Where each moved
+screen lands, and what is still to write:
+
+| # in `app.md` | Screen | Lands in (contract section, task) | Still to write, or not carried over |
+|---|---|---|---|
+| 1 | Home, chain and signer picker | yes: destinations, chain profiles (§2, §12.3) | scaas-app has no extension-wallet signer: keys are the profile's, through the SDK |
+| 2 | Wallet | yes (§5, §12.3) | — |
+| 3 | Send / Pay | yes (§6, §12.4, §12.1) | the review is the SDK's field list |
+| 4 | Intent status | yes: the job's state (§12.1) and Activity | — |
+| 5 | Accounts and keys | yes (§12.2, §12.3) | passkey UA and `SmartKeyAccount` creation, guardians, "find my account": the smart account's entries are §12.4; **the passkey and recoverable-account flows are T18** |
+| 6 | Token catalogue | partly: listed and `unlisted` tokens (§5.2) | **the catalogue browser is T18** |
+| 7 | Create token | yes, as an admin entry (§12.11) | — |
+| 8 | Wrap / unwrap | yes (§12.4) | — |
+| 9 | Rate and guardian | yes, as admin entries (§12.11) | the Safe JSON export is not carried over: the review and the SDK's signature replace it |
+| 10 | Sui coin type enable | waits | non-EVM operations are PLANNED in the SDK; the screen is written when they exist |
+| 11 | Fund meta account | partly (`wrapToUa`, §12.4) | the rest is T18; the non-EVM rows wait for the SDK |
+| 12, 13 | DEX markets, market | yes (§12.10) | cancel-all and the polling of depth are not carried over (no signature without a review; reads are the user's) |
+| 14 | Zether | yes (§12.5), and the pools and taxed payments, which `app.md` does not have | — |
+| 15 | Settings | yes (§9) | — |
+| 16 to 26 | Console (login, overview, chains, tokens, lanes, namespaces, jobs, peers, policy, gossip, DEX homes, API keys, users, audit, metrics) | **not moved**: an operator's tool over the admin API | stays in the SCaaS repository |
+
+**Not carried over, by this repository's rules:** the extension-wallet signers (EIP-6963, Keplr, Freighter and the
+others) and the `clientkeys` family adapters as a second signing path: here keys are the user profile's and every
+signature is the SDK's. `clientkeys` stays the JS reference for vectors. The dApp's guards that do not depend on its
+signer (the URL guard, the frame check, the chain identity checks, the lookalike check on a recipient) are properties
+of WT1 and of the SDK's chain profiles.
+
+Not in `app.md` and in scaas-app: user profiles, native accounts of other chains, PQZ, both pools, taxed payment,
+PqChat, PqVault, Matrix chat, gas-fee accounts.
+
+## Open questions for the owner (this plan)
+
+Q-W1 (the web before the Tauri package) and Q-W2 (the dApp moves here) were answered on 2026-12-30: D38 and D39.
+
+| Id | Question | Default | Changes if answered otherwise |
+|---|---|---|---|
+| Q-W3 | A service worker that pins the app's files after the first load? | no | WT1 |
+| Q-W4 | Where the static files are hosted and who controls that host's account and DNS | not chosen; nothing is hosted until it is | any shipped web build |
 
 ## Order and dependencies
 
@@ -68,21 +215,46 @@ flowchart LR
   R2 --> T2
   B10["Qt B10"] --> T3
   R3R7["R3–R7"] --> T4
+  T3 --> T8 --> T9 --> T10
+  T8 --> T11 --> T12
+  T11 --> T13 --> T14 --> T15
+  T11 --> T16
+  T9 --> T17
+  T11 --> T17
   T1 --> T5
   T4 --> T5
   T4 --> T6
-  ASYNC["async core + IndexedDB store"] --> T7
-  PRF["WebAuthn PRF unlock"] --> T7
-  WASM["SDK wasm build"] --> T7
+  T3 --> WT1 --> WT2 --> WT3 --> WT4
+  WT2 --> WT5
+  WT2 --> WT6
+  WT2 --> WT7
+  WT5 --> WT8
+  WT1 --> WT9
+  WT8 -. "D38: the package after the web" .-> T5
+  T12 --> T18
+  WA["W-a, W-b: async profile core, IndexedDB, PRF"] --> WT2
+  WH["W-h: wasm driver"] --> WT1
+  WD["W-d, W-f: scaas-matrix and the app cores on wasm32"] --> WT7
   T6 --> C7["Qt C7 spike report"]
 ```
 
-- T1–T6 wait for nothing on the SCaaS side. T1 and T2 wait for R1 and R2; T4 for R3–R7, as X2 and F3 do.
-- T7 waits for three things that do not exist yet; it stays a spike until they do.
+- **Order (D38):** T1–T3 and T8 (the scaffold, the bridge, the stores, the shared components), then the web target
+  and the extension WT1–WT9 with the screens T9–T18 as their pieces allow, then the Tauri desktop package: T4's
+  end-to-end run, T5 and T6. The screens are one React code base; what waits is the package, its key storage and its
+  WebView tests.
+- T1–T6 and T8–T10 wait for nothing on the SCaaS side beyond `scaas-matrix`, which is built. T1 and T2 wait for R1 and
+  R2; T4 for R3–R7, as X2 and F3 do. T11–T17 wait for R17 and VM8 and for the SCaaS rows their tasks name.
+- WT1 waits only for this repository's W-h. WT2 onward wait for SCaaS pieces that do not exist yet.
+- As everywhere in this repository: no code before the SCaaS terminal UI runs on SCaaS `dev`.
 
 ## Self-check
 
 - D17 → T1–T6 (Tauri's Rust side links `app-core-rust` as a crate, commands and events in T2).
-- D18 → T7 and its three dependencies; nothing here builds the async core, the IndexedDB store or the PRF unlock.
-- D20 → T3, T4: built from the view-model contract; no Status file in this repository.
-- Mirrors: T1 ↔ X1 / F1, T3 ↔ F2, T4 ↔ X2 / F3, T5 ↔ X3, T6 ↔ X4.
+- D18 → WT1–WT9 and the pieces W-a to W-h, each with its owner; nothing here builds the async core, the IndexedDB store
+  or the PRF unlock.
+- D20, D35 → T3, T4, T8: built from the view-model contract and the layouts learned from the Status app; no Status file
+  and no brand asset in this repository.
+- D37 → WT1 (files only) and the section on what a web page can promise.
+- Every screen of the contract's sections 11 and 12 has a task (T9–T17), each with both sizes in its gate.
+- D38 → the order below: T1–T3, T8, WT1–WT9, then T4–T6. D39 → the overlap table and T18.
+- Mirrors: T1 ↔ X1 / F1, T3 ↔ F2, T4 ↔ X2 / F3, T5 ↔ X3, T6 ↔ X4, T8 ↔ XC1 / XC2, T9 ↔ X5, T11–T17 ↔ X6.

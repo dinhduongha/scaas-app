@@ -13,7 +13,7 @@ this app uses or will use is `UNAUDITED`.
 |---|---|---|
 | `app-common/` | Shared, toolkit-free material: the contract both app cores implement, the vectors, the view-model contract, the C++ transaction codec | `spec/` written; the rest arrives by task |
 | `app-core-rust/` | The Rust app core and the app's one Rust library: a crate exporting a C ABI and a flutter_rust_bridge surface. Always linked: `scaas-profile` and `scaas-matrix`, both SCaaS crates (D32, D31). Features: `native-core` (default, the app core proper), `scaas` (`scaas-sdk`, `ua-rs`), `pqchat`, `pqvault` (the app cores, which depend on the SDK). The Flutter and Rust front-ends link it whole; Qt links it whole (`SCAAS_QT_CORE=rust`) or without `native-core` beside `app-core-qt` (`cpp`, the default) (contract section 12) | not started |
-| `app-rust/` | The Rust front-end, built with Dioxus. It links `app-core-rust` as a crate (no C ABI hop; the `scaas` feature flows through). Desktop first; it renders through the system WebView, so text input uses the OS input method | not started |
+| `app-rust/` | The Rust front-end, built with Dioxus. It links `app-core-rust` as a crate (no C ABI hop; the `scaas` feature flows through). Desktop (Linux, Windows, macOS) and mobile (Android, iOS) are equal targets (owner 2026-12-29, D36; [spec](docs/specs/2026-12-29-app-rust-dioxus.md)); it renders through the system WebView, so text input uses the OS input method | not started |
 | `scaas:clients/scaas-matrix` | **Not in this repository** (owner 2026-11-27, D31): the Matrix crate lives in the SCaaS repository as `clients/scaas-matrix` (working name). Toolkit-free: one `matrix-rust-sdk` client and one login per open user profile (D33: each profile has its own login, session, store, keys and device id), Matrix's own end-to-end encryption, device verification; it implements `pqchat-core`'s transport trait. Every front-end here uses it, the default build included (plain Matrix chat is not SCaaS functionality), and so does the SCaaS terminal UI; `app-core-rust` takes it pinned to a SCaaS commit | not started |
 | `scaas:clients/scaas-profile` | **Not in this repository** (owner 2026-11-27, D32): the user-profile store, a SCaaS crate of its own (working name) that depends on `ua-rs` only, not on the SDK. Linked by every build through `app-core-rust`; the `scaas` build's SDK uses the same crate | not started |
 | `app-flutter/` | The Flutter front-end, the mobile front-end; it reaches `app-core-rust` through flutter_rust_bridge | not started |
@@ -77,9 +77,13 @@ never changes an account: the vault belongs to the app, and the same mnemonic gi
 
 ## Licence and brand
 
-New source files here carry `SPDX-License-Identifier: LicenseRef-Vegan-Community-1.0`. No code, asset or text of the
-Status app is in this repository, and no Status name, logo or look is used: Status-derived files live only in
-`scaas-qt-wallet-client/`, under MPL-2.0. `app-common/` holds nothing that depends on Qt, Flutter or a Status file.
+New source files here carry `SPDX-License-Identifier: LicenseRef-Vegan-Community-1.0`. The view models and
+the Dioxus front-end are learned from the Status app's source (owner 2026-12-29, D35, recorded in
+[the Rust plan](docs/plans/2026-11-17-scaas-app-rust.md#decisions-recorded-here)): behaviour and structure are written
+again, so today no code, asset or text of the Status app is in this repository. A file that closely translates a
+Status file would be MPL-2.0, in a file of its own with its notice, named in its plan; none exists. No Status name,
+logo, icon or look is ever used. The Qt front-end's Status-derived files live in `scaas-qt-wallet-client/`, under
+MPL-2.0. `app-common/` holds nothing that depends on Qt, Flutter or a Status file.
 Only source and build scripts are published; no built binaries.
 
 ## Formatting
