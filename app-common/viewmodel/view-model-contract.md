@@ -17,9 +17,10 @@ Nothing is BUILT. Everything cryptographic behind it is `UNAUDITED`.
 - Byte formats, error names and rules of the native half are those of [the app-core contract](../spec/app-core-contract.md)
   (cited as "contract §n"); this text adds no format of its own except the account list of section 3.
 - The SCaaS half (section 12) names calls of `scaas-sdk`, `pqchat-core`, `pqvault-core`, `scaas-matrix` and
-  `scaas-profile` as they are in the SCaaS repository's branch `dev` at `c54b7b65d` (read 2026-12-29), and the rules of
-  its `docs/decisions/` (cited by id, for example `CLI-TUI-0035`). A name that is not in `dev` is marked PLANNED with
-  what is missing.
+  `scaas-profile` as they are in the SCaaS repository: the SDK and `scaas-qr` at branch `sdk-client-calls`, commit
+  `bf44cdb79` (read 2026-12-30, being merged into `dev`), the other crates at `dev` `c54b7b65d` (read 2026-12-29); and
+  the rules of its `docs/decisions/` (cited by id, for example `CLI-TUI-0035`). "In `dev`" below means in those trees.
+  A name that is in neither is marked PLANNED with what is missing.
 - Screen scope is decision D4 of the Qt repository's spec `2026-11-17-scaas-app-three-frontends.md`.
 - **The Status desktop app** (MPL-2.0), read as source at upstream commit `0c1b85ece5`, which is also the commit the Qt
   fork branched from; the fork changed none of the files read. Owner 2026-12-29 (D35, recorded in
@@ -81,19 +82,36 @@ Three kinds of read exist, and a view model says which each of its reads is:
 | Kind | When it runs | Examples |
 |---|---|---|
 | `auto` | when the view opens, on a core event, or on a bounded interval | native balances, the room list, an operation's state |
-| `onRequest` | only on the user's action on that screen; never at open, on an interval, on an event or in the background | a pool's scan, replay and view scan, the import of an opening, a sent or received list of taxed payments, a breach check |
-| `onRequestClocked` | as `onRequest`, and the next control that asks a node becomes live on the profile's 10-second clock, never at the read's return (CLI-TUI-0037) | the same reads on the pools' and the taxed payment's views |
+| `onRequest` | only on the user's action on that screen; never at open, on an interval, on an event or in the background | a breach check, a DEX read, an admin read |
+| `onRequestClocked` | as `onRequest`, and the next control that asks a node becomes live on the profile's 10-second clock, never at the read's return (CLI-TUI-0037) | every read of the pools' and the taxed payment's views that asks a node and that the user can repeat or continue (CLI-TUI-0037 (1)): a pool's scan, replay and view scan; the import of an opening; a page of a sent list; a page of a received list; the read of what is owed and of its next step; the PQZ pool's availability. By this contract's own choice also the read of a confidential balance (sections 12.5, 12.6), whose duration follows the amount |
 
 For `onRequestClocked` the view model carries `nextRequestAt` (a monotonic-clock time, a multiple of 10 s from the
-read's request) and `waitingSeconds`; a control that asks no node, cancel and leaving the view are live at once. A
-view's own opening request waits for the same boundary while a clocked read of the profile is running.
+read's request) and `waitingSeconds`; a control that asks no node, cancel and leaving the view are live at once.
+**There is one clock for the open user profile**, shared by every view and every kind of clocked read: while the step
+of one clocked read is running, every control of every view whose act asks a node waits for the same boundary (the
+next page, the same read again, another clocked read, an operation's preparation), and so does a view's own opening
+request. Every action of sections 12.5 to 12.9 that asks a node says which kind it is; one that names none is a defect
+of this text, not `auto`.
 
 ### 1.3 Nothing follows from a decrypted value — SPECIFIED
 
-No view model has a field that a scan's result, an imported opening, a match or a decrypted value fills and that a
-service outside the device reads, and no action is started by one: no request, write, message, receipt, notification,
+**Scope:** the two anonymity pools, the two confidential balances, the taxed confidential payment and PqVault (sections
+12.5 to 12.9 and 12.13): values that another party chose or that the chain holds encrypted.
+
+There, no view model has a field that a scan's result, an imported opening, a match or a decrypted value fills and that
+a service outside the device reads, and no action is started by one: no request, write, message, receipt, notification,
 badge, sound, log line that leaves the device, or timer (ARCH-POS-0013; CLI-TUI-0035 (4), CLI-TUI-0036 (6)). What
 follows a decrypted value is always the user's own act.
+
+**Chat has its own rule, and it is not this one.** A chat exists to show that a message came:
+
+- **Matrix** (section 11): `unread`, `mentions` and the destination's badge are counts inside the app. A read receipt
+  is sent only by the user's act of reading with public receipts on (`setPublicReceipts`); a push only as section 11
+  and CLI-MTX-0008 allow.
+- **PqChat** (section 12.12; CLI-PQC-0019): a session row carries `unread`, a count kept on the device only; **no
+  receipt of any kind is written for a PqChat message**, on a chain or in a room; the count joins the in-app badge;
+  a push only on the user's opt-in, `event_id_only`, with no sender and no session name. Nothing is decrypted before
+  the session is accepted and the seed is unlocked, so a pending session and a locked seed show no count.
 
 ## 2. Navigation, panes and back — SPECIFIED
 
@@ -142,6 +160,12 @@ The core receives three inputs from every platform's shell, the same on all: `ap
 - `appForegrounded` locks if the time away exceeds `autoLockMinutes`, and the event `locked` follows.
 - A proof, a scan or a key derivation that the platform interrupts ends in its own error or stays in flight as the SDK
   says (section 12.1); no view model invents an end for it.
+- **A running proof holds off the idle lock, up to `provingLockHoldMinutes`** (a constant of the build, 30; not a
+  setting): while a flow is in `proving`, neither idle time nor time in the background locks the profile before that
+  bound. Past the bound the profile locks. **A lock the user asks for and a lock of the device always win**, at once.
+  A lock during `proving` or `review` drops the prepared, unsigned operation: nothing was signed, the flow ends in the
+  note `droppedByLock`, shown after the unlock on the screen the flow started from, and the form is empty (it could
+  hold a plaintext amount). An operation already signed is a job and is not touched by a lock.
 
 ## 3. Account list — SPECIFIED
 
@@ -197,7 +221,7 @@ words were never confirmed, section 10).
 | `unlock` | `seedId`, `vaultPassphrase`, `bip39Passphrase` (may be empty) | nothing; warning when `bip39Passphrase` is not ASCII | `VaultOpen`, `VaultParams`, `VaultVersion`, `VaultFormat`, `VaultIo` |
 | `unlockAll` | `vaultPassphrase`, `bip39Passphrase` | the `seedId`s it opened; the others stay locked | as `unlock`, per seed |
 | `lock` | — | nothing | — |
-| `passphraseHint` | `vaultPassphrase` | `length` ok or not, and `score` 0 to 4 as a hint that blocks nothing | — |
+| `passphraseHint` | `vaultPassphrase` | `length` ok or not, and `score` 0 to 4 as a hint that blocks nothing. Called by the user's act (leaving the field, or submit), never per key | — |
 
 **Events:** `locked` (the core locked every seed: the user asked, or the idle or background rule of section 2.2 fired).
 
@@ -211,7 +235,11 @@ flow. A wrong vault passphrase stays in `enterPassphrase` with `VaultOpen`. Afte
 
 Rules:
 
-- `enterWords` takes one field per word with suggestions from the BIP-39 list; a pasted phrase is split over the fields.
+- `enterWords` takes one field per word; a pasted phrase is split over the fields. **The words reach the view model
+  once, with the action**: no role holds a word, a prefix or a per-word state while they are typed, and the action's
+  answer names the positions that are not words of the list. Suggestions from the BIP-39 list are a front-end's own,
+  allowed only where its field can offer them without the typed value entering its view-model state or its bridge
+  (a native field's completer); a WebView front-end offers none.
   The words are never suggested by, learned by or sent to the platform's keyboard: the fields are marked as secret
   input where the platform has such a mark.
 - The passphrase rule is a minimum length and equality of the two entries; composition (upper, lower, digit, symbol) is a
@@ -228,7 +256,7 @@ A stale platform key fails as a wrong passphrase does and falls back to typing i
 ### 5.1 Accounts — SPECIFIED
 
 **List `accounts`** (section 3, plus derived roles): `accountId`, `seedId`, `seedLabel`, `chain`, `name`, `address`,
-`balance` (decimal string, smallest unit), `symbol`, `decimals`, `balanceState` (`loading` | `fresh` | `stale` | `failed`),
+`balance` (decimal string, smallest unit, **or absent** before the first good read: never `0` for unknown), `symbol`, `decimals`, `balanceState` (`loading` | `fresh` | `stale` | `failed`),
 `balanceError` (an error name when `failed`), `balanceAsOf` (the block or time of the last good read, shown when
 `stale`), `shortSeed` (from the seed), `seedRemoved` (bool), `canSign` (false while its seed is locked or removed).
 
@@ -246,7 +274,8 @@ A stale platform key fails as a wrong passphrase does and falls back to typing i
 | `copyAddress` | `accountId` | the address string, for the clipboard | `Locked` |
 | `setFilter` | the filter values | nothing | — |
 
-**Events:** `balanceUpdated` (`accountId`, `balance`, `balanceState`, `balanceError`), `accountsChanged`.
+**Events:** `balanceUpdated` (`accountId`, `balance` or absent, `balanceState`, `balanceError`), `accountsChanged`. A first
+read that fails gives `failed` with `balance` absent (a fixture of VM3).
 
 A balance read goes through the chain's endpoint list (contract §6). `EndpointAllFailed` or `EndpointNoMajority` shows the
 last known balance as `stale` with the error named and `balanceAsOf`, never as zero. A balance that arrives for an
@@ -332,7 +361,7 @@ reason to skip the review of a send. Kept per user profile in the profile's sett
 A flow from an account. The review shows the transaction **decoded from the bytes the core will sign**, never from the form.
 
 **Flow states:** `compose` → `quote` → `review` → `signing` → `broadcast` → (`pending` | `included` | `final` |
-`rejected`), with `back` from `quote` and `review` to `compose`, and `cancel` before `signing`.
+`failed` | `rejected`), with `back` from `quote` and `review` to `compose`, and `cancel` before `signing`.
 
 **Values in `compose`:** `fromAccountId`, `to`, `amount` (decimal string), `memo` (`cosmos` only), and per chain the
 options of the contract's unsigned transaction a user may set: `createAccount` (`stellar`), `bounce` (`gram`). A
@@ -369,7 +398,9 @@ review shows it.
 | `recipientNeedsFunding` | the chain creates the destination and the amount is below what that needs (`stellar`, `polkadot`'s existential deposit) | shown |
 
 **Events:** `txState` (`txId`, `pending` | `included` | `final` | `failed`, block, confirmations; `failed` only from a
-decisive read at a final block, contract §6.5).
+decisive read at a final block, contract §6.5). `rejected` is the flow's end when every endpoint refused the
+broadcast: nothing was sent, no `txId` exists, no row joins Activity and no `txState` follows; it is never drawn as
+`failed`.
 
 Rules:
 
@@ -404,13 +435,14 @@ address in groups of four characters for reading aloud, never shortened).
 No action signs or reads a node except `nextAddress`'s use check. An account whose seed is locked shows its address
 only if the address was derived in this session; otherwise the screen asks for the unlock (the file holds no address,
 section 3). In the `scaas` build a UA row's receive view is section 12.3's, and its QR is the `scaas-qr` `receive`
-payload (**PLANNED**: the crate `clients/scaas-qr` is not in `dev`).
+payload (**PLANNED**: the crate `clients/scaas-qr` holds the format core of a `pay-request` only; the `receive` kind
+and the image layer are not built).
 
 ## 8. Activity — SPECIFIED
 
 **List `activity`:** `txId`, `accountId`, `chain`, `direction` (`out` | `in` | `self`), `counterparty`,
-`counterpartyName` (from `savedAddresses` or `accounts`, else absent), `amount`,
-`symbol`, `fee`, `state` (`pending` | `included` | `final` | `failed`, as section 6), `time` (block time when known, else the time the
+`counterpartyName` (from `savedAddresses` or `accounts`, else absent), `amount` (or absent where the chain's read
+does not give it), `symbol`, `fee` (or absent: an incoming row's fee is often not known), `state` (`pending` | `included` | `final` | `failed`, as section 6), `time` (block time when known, else the time the
 app sent it), `explorerUrl` (from the environment's settings, or empty).
 
 **Values:** `filters` (`accountIds`, `chains`, `states`, `directions`, `counterparties`, `from`, `to`, `period`),
@@ -466,7 +498,8 @@ one read; `strict_majority` is the option; a write sends the same signed bytes t
 
 **Values and actions:** `environment` (`setEnvironment`), `language` (`setLanguage`: `en`, `vi`), `theme` (`setTheme`:
 `light`, `dark`, `system`), `autoLockMinutes` (`setAutoLock`; applies to idle time and to time in the background,
-section 2.2), `biometricUnlock` (`setBiometricUnlock`, where the platform has it), `clipboardClearSeconds` (how long a
+section 2.2), `biometricUnlock` (`setBiometricUnlock`, where the platform has it; off by default; where the platform's store is not
+bound to its prompt the switch says that any program of the user's session can then open the profile), `clipboardClearSeconds` (how long a
 copied address stays before the app clears it; `0` is never), `about` (version, ABI version, build features, licences,
 including the MPL-2.0 notice of any derived file, Appendix A.3).
 
@@ -630,6 +663,18 @@ name, one message for each name and never one message for two (CLI-TUI-0017, ZAP
 SDK does not give is a finding for the SDK, never a computation of the front-end. Every key and signature comes from
 `ua-rs` through the SDK (CLI-UAL-0001). Each subsection says what it stands on in SCaaS `dev` and what is PLANNED.
 
+**The native sections in the `scaas` build** (the Rust plan's ruling 4: the SDK opens the vault, the app core never
+holds the mnemonic there). The screens and the role names of sections 3 to 10 stay; what answers them changes:
+
+| Section | In the `scaas` build | Errors |
+|---|---|---|
+| 4 Onboarding, unlock | the SDK's `vault` (`generate`, `import_words`, `import_key`, `word_in_list`, the seed's unlock and lock); `bip39Passphrase` is not offered: a hidden set of a seed takes its place, **PLANNED** here until this contract has its rows (Appendix B) | the SDK's codes (`Locked`, `VaultIo`, `KeystoreRollback` with `accept_rollback`, …), never the native `Vault*` names |
+| 9.3 Seeds | `seeds`, `rename`, `remove` | the SDK's |
+| 10 Backup | `reveal`, `challenge`, `verify`, `confirm_backup`: **the positions and their number are the SDK's** (`SeedBackup`; three today), not the native core's four | the SDK's |
+| 5.1, 5.2 Accounts, assets | section 12.3's list with the native roles filled for `native` rows | — |
+| 6 Send | a native send is an operation of section 12.1 (`EvmTx`, the guarded raw entry) | section 12.1's |
+| 8 Activity | **a row of a `scaas` operation carries the job's roles of section 12.1** (`op`, `entry`, `jobState`, `inFlightDetail`, `basis`, `block`, `txHash`) beside `direction`, `counterparty`, `amount`; its `state` role is absent. **No mapping to the four native words exists**: `consumed` and `expired` have none, and `inFlight` is not `pending`. The filter `states` takes `jobState` values for those rows | — |
+
 The SCaaS screens open from an account row of section 12.3 (its operations list), as the terminal UI's do; user
 profiles (12.2) open from Settings and exist in every build.
 
@@ -671,7 +716,7 @@ refused before it wrote the operation's row, or the operation is a row of the ac
 | `requestQuote` | `preparedId`, `path`, `payer` | `quote` | `FeeAboveCap`, `GasUnquoted` (reported, not refused), `PayerDelegated`, `SubmitPathNone`, `PreparedStale` |
 | `confirm` | `preparedId`, `quoteSerial` | `op` (the job's id) or `nothingSigned` with its code | `PreparedStale`, `PreparedUnknown`, `Locked`, `SignedGasAboveCap`, `SimRefused`, `OpaqueCallRefused`, `TxTypeRefused` |
 | `resend` | `op`: the same signed bytes, after a new quote of the same request is reviewed | the job continues | `PreparedStale`, `ImportConsumed` |
-| `cancelLane` | `op`: a new operation (`UACancelNonce`) on the operation's lane, reviewed like any other | a second job; the first ends `consumed` | as `prepare` |
+| `cancelLane` | `op`: a new operation (`UACancelNonce`) on the operation's lane, reviewed like any other. **Not offered for an operation of a pool** (sections 12.7, 12.8: no cancel there) | a second job; the first ends `consumed` | as `prepare` |
 
 **The job (`jobState`)**, a row of the list `jobs` and of Activity in the `scaas` build:
 
@@ -693,7 +738,7 @@ again), `lagged` (events were missed: lists are read again).
 Rules:
 
 - **In flight is never drawn as an end**: never "failed" or "dead" while the operation may still land, every node
-  answering `dead` included (`givenUpByEveryNode`). While in flight the user may wait, `resend` or `cancelLane`; a
+  answering `dead` included (`givenUpByEveryNode`). While in flight the user may wait, `resend` or `cancelLane` (a pool's operation: wait or its next attempt only); a
   front-end does none of them by a timer, an event or a decrypted value (CLI-TUI-0003).
 - **One operation in flight per lane and `payNo`**: `prepare` for a lane that has an operation in flight is answered
   with the state `blocked` and the operations that block it; a row whose chain, account or lane is not known blocks
@@ -819,10 +864,11 @@ Stands on the SDK's `confidential` module (`prepare_zether_shield`, `…_transfe
 `ZetherBalanceRequest`), in `dev`.
 
 **Values:** `zetherBalance` per (`account`, `chainProfile`, `token`): `amount` (decimal string) or a named state
-(`notRead` | `reading` | `unknown` with the SDK's reason), `asOfBlock`, `pendingIn` (what a roll-over would add, where
-the SDK reports it).
+(`notRead` | `reading` | `unknown` with the SDK's reason), `asOfBlock` (`ZetherBalance`: `amount`, `block`; the SDK
+reports no pending amount, so none is shown).
 
-**Actions:** `readZetherBalance` (`account`, `chainProfile`, `token`; kind `onRequest`: the SDK decrypts for the holder),
+**Actions:** `readZetherBalance` (`account`, `chainProfile`, `token`; kind `onRequestClocked`: the SDK decrypts for the
+holder, and the time the search takes follows the amount, which other parties' credits are part of),
 `zetherShield`, `zetherTransfer`, `zetherUnshield`, `zetherRollOver` (each a form of section 12.4's shape, then 12.1;
 `transfer` and `unshield` pass through `proving`).
 
@@ -838,10 +884,11 @@ mixing nodes, a discovered node only under the majority option with at least thr
 As section 12.5 with its own names and nothing shared: `pqzBalance`, `readPqzBalance`, `pqzShield`, `pqzTransfer`,
 `pqzUnshield`, `pqzRollOver` (`prepare_pqz_*`, `PqzBalanceRequest`, `PqzAccountOp`), in `dev`. The parameter set is the
 build's (for example `n2304-kmax4096`) and is shown in `about`. On an `OFFCHAIN` token, what its verifier learns is
-shown in the review before signing, and only there (CLI-TUI-0035 (7); the review line is **PLANNED**: the SDK's client
-calls, Part 6).
+shown in the review before signing, and only there (CLI-TUI-0035 (7)): it is the review field `verifier.learns` of
+every operation built with a verdict request (PQP-0114), drawn as a line like any other and counted in
+`reviewLinesShown`. `readPqzBalance` is `onRequestClocked`, as section 12.5's.
 
-### 12.7 The Zether anonymity pool — SPECIFIED (`zether-anon`), three parts PLANNED
+### 12.7 The Zether anonymity pool — SPECIFIED (`zether-anon`)
 
 Five screens, each per (`account`, `chainProfile`, `token`): **receive, deposit, withdraw, exit, view key**
 (CLI-TUI-0035 (1); none for a group account yet). Stands on the SDK's `zether_anon_*` calls, all in `dev`; the list
@@ -851,26 +898,30 @@ below is the Zether pool client spec's §23.14a and §23.17 read for this contra
 with `size` and `received` as the SDK reports them | `loaded` | `refused` by its code), `lastScanBlock` (or "no scan
 was made"), `nextRequestAt`, `waitingSeconds` (section 1.2).
 
-**List `zetherPoolNotes`** (from `zether_anon_notes`, which asks no node): `noteRef`, `state` (the SDK's name:
-`Spendable`, `SpendableOlderRoot`, `Watched`, `Received`, `Excluded`, `NoVerifiedWitness`, `Revocable`,
-`LockedForAnotherOwner`, `Outgoing`, `Unattributed`, `Undetermined`, `NotFollowed`, `Waiting`, `Unpassed`), `amount`
-(the SDK's name: `Value` with the decimal string | `Unknown` | `AboveBound` | `Unverified` with the string), `depositor`
-(for `Revocable`), `exit` (`Ragequit` | `Cooperative`, where the state names one), `pausedUntil`, `stateLine` (the
-SDK's line for `SpendableOlderRoot` and for a paused token).
+**List `zetherPoolNotes`** (from `zether_anon_notes`, which asks no node; `ZetherAnonNote`): `noteRef` (the line's
+root), `state` (the SDK's name: `Spendable`, `SpendableOlderRoot`, `Watched`, `Received`, `Excluded`,
+`NoVerifiedWitness`, `Revocable`, `LockedForAnotherOwner`, `Outgoing`, `Unattributed`, `Undetermined`, `NotFollowed`,
+`Waiting`, `Unpassed`), **`value`** (the root's amount) and **`liveValue`** (the live note's amount, what is left
+after a partial spend), each under the SDK's name: `Value` with the decimal string | `Unknown` | `AboveBound` |
+`Unverified` with the string; `depositor` (for `Revocable`), `exit` (`Ragequit` | `Cooperative`, where the state names
+one), `pausedUntil`, `stateLine` (the SDK's line for `SpendableOlderRoot` and for a paused token). A row draws
+`liveValue` as the note's amount and `value` beside it only where the two differ.
 
-**Value `zetherPoolSpendable`:** the sum of the notes whose state is `Spendable` and whose amount is a `Value`. It
-stands under its own heading. No field holds a sum of it with `zetherBalance`, with the token's public balance, or
-with a note of another state; `SpendableOlderRoot` is drawn beside it under its name, not in it. A view handle has no
-figure.
+**Value `zetherPoolSpendable`:** the sum of `liveValue` over the notes whose state is `Spendable` and whose `liveValue`
+is a `Value`. Never `value`: after a partial spend the root's amount overstates. **The SDK gives no sum; the figure is
+computed in one place, the shared presenter (`app-viewmodel`), and no front-end adds amounts.** It stands under its own
+heading. No field holds a sum of it with `zetherBalance`, with the token's public balance, or with a note of another
+state; `SpendableOlderRoot` is drawn beside it under its name, not in it; `Unknown`, `AboveBound` and `Unverified` are
+never in it. A view handle has no figure.
 
-| Screen | Actions (each call a plan or a prepare goes through section 12.1) | Kind |
+| Screen | Actions (each call a plan or a prepare goes through section 12.1) | Kind of each action that asks a node |
 |---|---|---|
-| Receive | `versions`, `confirmDedications`; `publishKem`, `request`, `publishRequest` (each `receiveQuote` then `receiveSubmit` with the terms the user confirmed); `receiveOwed`, `receiveNext`, `receiveResume`; `publishedRequest`; `scan`, `replay`, `importOpening` | the reads are `onRequestClocked`; a plan's later steps are drawn as **owed** and started by the user |
-| Deposit | `payeeTerms` (confirmed before the deposit is prepared), `depositPublic`; `relayers`, `depositHidden`; `resendOpening` (its text goes where the user puts it; the app sends it nowhere) | |
-| Withdraw | `withdrawRelayers`, `withdraw`, `withdrawHidden`, `withdrawNext` (a review of its own, every earlier attempt that can still land drawn beside it), `withdrawState` (`payoutProven`, the attempts in `landed`, `dead`) | no cancel action for a pool operation |
-| Exit | `ragequit`; the cooperative exit: `ragequitProve` (the owner's half), `ragequitSign` (the depositor's); the handoff between them is a file the user names and holds no secret | |
-| View key | `viewKeyTerms`, `viewKeyExport` (`target`, with the `check` the user confirmed); `viewKeyImport` (after the notice is drawn and `told`), `viewKeyCheckConfirm` (only with the recomputed `check` drawn, 64 hex digits); on the handle: `viewNotes`, `viewScan`, `viewImportOpening`, `viewRequest`, `viewConfirmDedications` | a handle's notes are `Watched` or `Received`, never a figure |
-| Before any | `loadReference` when `poolReady` is false, at the first opening of the pool's screens of a chain in a process, and at no other moment; no operation that proves while not `loaded` | |
+| Receive | `versions`, `confirmDedications`; `publishKem`, `request`, `publishRequest` (each `receiveQuote` then `receiveSubmit` with the terms the user confirmed); `receiveOwed`, `receiveNext`, `receiveResume`; `publishedRequest`; `scan`, `replay`, `importOpening` | `onRequestClocked`: `versions`, `publishedRequest`, `receiveOwed`, `receiveNext`, `scan`, `replay`, `importOpening`. The quotes and submits are section 12.1's and wait for the profile's boundary like any preparation. A plan's later steps are drawn as **owed** and started by the user |
+| Deposit | `payeeTerms` (confirmed before the deposit is prepared), `depositPublic`; `relayers`, `depositHidden`; `resendOpening` (its text goes where the user puts it; the app sends it nowhere) | `onRequestClocked`: `payeeTerms`, `relayers`. `resendOpening` asks no node |
+| Withdraw | `withdrawRelayers`, `withdraw`, `withdrawHidden`, `withdrawNext` (a review of its own, every earlier attempt that can still land drawn beside it), `withdrawState` (`payoutProven`, the attempts in `landed`, `dead`) | `onRequestClocked`: `withdrawRelayers`, `withdrawState`. **No cancel action for a pool operation** (section 12.1's `cancelLane` is not offered). `dead` is the SDK's field of one attempt in `withdrawState`, drawn under that name beside the attempts that can still land; it is not a `jobState` and never the operation's end |
+| Exit | `ragequit`; the cooperative exit: `ragequitProve` (the owner's half), `ragequitSign` (the depositor's); the handoff between them is a file the user names and holds no secret | none asks a node before its own preparation (section 12.1) |
+| View key | `viewKeyTerms`, `viewKeyExport` (`target`, with the `check` the user confirmed); `viewKeyImport` (after the notice is drawn and `told`), `viewKeyCheckConfirm` (only with the recomputed `check` drawn, 64 hex digits); on the handle: `viewNotes`, `viewScan`, `viewImportOpening`, `viewRequest`, `viewConfirmDedications` | `onRequestClocked`: `viewScan`, `viewImportOpening`, `viewRequest`; `viewKeyTerms`, `viewNotes`, the import notice (`zether_anon_view_key_import_notice`) and `viewKeyCheckConfirm` ask no node. A handle's notes are `Watched` or `Received`, never a figure |
+| Before any | `loadReference` when `poolReady` is false, at the first opening of the pool's screens of a chain in a process, and at no other moment; no operation that proves while not `loaded` | `loadReference` fetches a public file from the release's sources, not a node read of the user's data: `onRequest`, unclocked. Its progress is `zether_anon_reference` (`size`, `received`, `start`, `loaded`), which asks nothing |
 
 Rules (the twelve properties of §23.17, by number):
 
@@ -896,45 +947,54 @@ the per-platform target list is the front-end spec's. 9. The ASP lists come from
 The gateway is the default path of a withdrawal whatever section 12.14's lists hold; the user's own account sends only
 on the confirmation that names the link (`ConfirmPayerLink`), which the front-end never fills (CLI-TUI-0034 (8)).
 
-**PLANNED** (the SDK's client calls plan, not in `dev`): the reference string's size and bytes received
-(`zether_anon_load_reference` answers only at its end); the text of the view-key import's notice; the taxed payment
-from a note (section 12.9). A screen that needs one waits for it and is not built on a stand-in.
+Built in the SDK tree this contract is pinned to (CLI-SDK-0043 to 0047's round): the reference string's size and
+bytes received (`zether_anon_reference`), the import notice's text (`zether_anon_view_key_import_notice`), the taxed
+payment from a note (section 12.9). Nothing of this section is PLANNED but the group account.
 
-### 12.8 The PQZ anonymity pool — SPECIFIED (`pqz`), one part PLANNED
+### 12.8 The PQZ anonymity pool — SPECIFIED (`pqz`); the group account PLANNED
 
 The same five screens with its own view models; **the two pools share no model, list or figure**. Stands on the SDK's
 `pqz_anon_*` calls in `dev` (the PQZ pool's L4 and L6); the PQZ pool client spec's §28.14a and §28.17.
 
-**List `pqzPoolNotes`:** as `zetherPoolNotes` with the SDK's names: `state` one of `Spendable`, `SpendableOlderRoot`,
-`Watched`, `Received`, `Pending`, `Excluded`, `NoVerifiedWitness`, `Revocable`, `Outgoing`, `Waiting`, `Unpassed`,
-`Ended`; `amount` one of `Value` | `Unknown` | `Unverified`. **Value `pqzPoolSpendable`:** as section 12.7's, apart
-from `pqzBalance` and from the public balance.
+**List `pqzPoolNotes`** (`PqzAnonNote`): as `zetherPoolNotes` with the SDK's names: `state` one of `Spendable`,
+`SpendableOlderRoot`, `Watched`, `Received`, `Pending`, `Excluded`, `NoVerifiedWitness`, `Revocable`, `Outgoing`,
+`Waiting`, `Unpassed`, `Ended`; `value` and `liveValue` each one of `Value` | `Unknown` | `Unverified`; and
+**`apart`** (none | `Unrequested`: it pays no request this handle issued | `DuplicateNullifier`: its nullifier is that
+of another note shown here, one spend ends both). `apart` is set independently of `state`: a note can be `Spendable`
+and held apart. A note held apart is drawn in its own group under the SDK's name, never among the spendable notes.
+
+**Value `pqzPoolSpendable`:** the sum of `liveValue` over the notes whose state is `Spendable`, whose `liveValue` is a
+`Value` **and whose `apart` is none**; computed once in the shared presenter, as section 12.7's; apart from `pqzBalance`
+and from the public balance. Anyone can deposit a note that shares a nullifier or answers no request, so a figure that
+counted one would be set by a stranger.
+
 
 Differences from section 12.7, all the SDK's:
 
-- **Deposit:** `availability` (`pqz_anon_availability`) is drawn on the token's view and on the deposit screen before
+- **Deposit:** `availability` (`pqz_anon_availability`; `onRequestClocked`, also as the view's opening request) is drawn on the token's view and on the deposit screen before
   any funding is approved; `depositHidden` is step 1 and `depositComplete` step 2, **owed** until it lands and started
   by the user however long after step 1.
-- **Withdraw:** `withdrawOwed` (the auditor link, then step B); the later transactions are priced in the first review;
+- **Withdraw:** `withdrawRelayers` and `withdrawOwed` (the auditor link, then step B; both `onRequestClocked`). **The PQZ pool has no `relayers` for a deposit and no `withdrawHidden`**: those two actions of section 12.7 do not exist here; the later transactions are priced in the first review;
   the user's own account sends only with `linked` set by the user after the link was shown.
 - **View key:** the notice's text comes from `pqz_anon_view_key_import_notice` (in `dev`).
-- No reference string. On an `OFFCHAIN` token no line of what the verifier learns outside the review.
+- No reference string. On an `OFFCHAIN` token the review of every operation built with a verdict request carries the line `verifier.learns` (PQP-0114; section 12.6), and that text is shown nowhere else. Not covered by the SDK yet: a request signed for another submitter (`pqz_anon_request_auth`) shows neither the terms nor that line before the signature, so that action is not offered until it does.
+- The kinds of the other reads are section 12.7's, name for name (`scan`, `replay`, `importOpening`, `receiveOwed`, `receiveNext`, `versions`, `publishedRequest`, `payeeTerms`, `withdrawState`, `viewScan`, `viewImportOpening`, `viewRequest`: `onRequestClocked`).
 - Refusals by their SDK names; every owed step is drawn as owed with the request that starts it.
 
 **PLANNED:** the pool screens of a group account (CLI-TUI-0035 (1)); the issuer's, the ASP's and the auditor's calls
 are on no screen of the app (the CLI offers them).
 
-### 12.9 Taxed confidential payment and its invoice — SPECIFIED, the invoice's carrier PLANNED
+### 12.9 Taxed confidential payment and its invoice — SPECIFIED; the carrier as an image PLANNED
 
 Four routes, each with its own view models; **no model, list or figure holds two** (CLI-TUI-0036 (1)). The taxed
 payment clients spec §2 to §7.
 
 | Route | Source | Seller's invoice | Buyer's payment | Seller's match | Lists |
 |---|---|---|---|---|---|
-| `Z` | a Zether balance | `zether_tax_invoice` | `zether_tax_invoice_check`, `zether_tax_review`, `prepare_zether_tax_payment` | `zether_tax_match` | `zether_tax_sent`; `zether_tax_credits`, `zether_received` |
-| `P` | a PQZ balance | **PLANNED** (no PQZ call issues one) | `pqz_invoice_offer`, `pqz_tax_fit`, `prepare_pqz_tax_payment`; after a changed value `pqz_tax_reread`, `pqz_tax_confirm` | `pqz_tax_seller_match` | `pqz_tax_sent`; `pqz_tax_received`, `pqz_received` |
+| `Z` | a Zether balance | `zether_tax_invoice` | `zether_tax_invoice_check` (no read), then on going on **`zether_invoice_offer`** (the token's read, CLI-SDK-0046 (2)), `zether_tax_review`, `prepare_zether_tax_payment` | `zether_tax_match` | `zether_tax_sent`; `zether_tax_credits`, `zether_received` |
+| `P` | a PQZ balance | `pqz_tax_invoice` (CLI-SDK-0047) | `pqz_invoice_offer`, `pqz_tax_fit`, `prepare_pqz_tax_payment`; after a changed value `pqz_tax_reread`, `pqz_tax_confirm` | `pqz_tax_seller_match` | `pqz_tax_sent`; `pqz_tax_received`, `pqz_received` |
 | `ZP` | a note of the Zether pool | route Z's | `zether_anon_tax_review`, `zether_anon_tax_pay` | route Z's | in the pool's scan (`paid`, `taxed`) |
-| `PP` | a note of the PQZ pool | route P's | the SDK's operation (in `dev` since the PQZ pool's L6) | route P's | as the SDK gives them |
+| `PP` | a note of the PQZ pool | route P's | `pqz_anon_tax_review`, `pqz_anon_tax_pay`; after a changed value `pqz_anon_tax_reread`, `pqz_anon_tax_confirm`; a payment of several steps goes on by `pqz_anon_tax_continue` | route P's | as the SDK gives them |
 
 Z and P are offered with the confidential balance of their family (12.5, 12.6); ZP and PP on their pool's withdraw
 screen, behind that screen's gates.
@@ -977,10 +1037,17 @@ Rules: sections 1.2 and 1.3 hold; a match, an opened amount or a reference start
 `TokenUncatalogued`, `PqzOpeningUnsupported`, `TX_EXCEEDS_CHAIN_LIMIT`). The second auditor's lines join these models
 when it is built (SAU-0071); nothing of it is here before.
 
-**PLANNED** (the SDK's client calls, Parts 1 to 3; the crate `scaas-qr`, not in `dev`): reading and building an
-invoice's carrier (the QR `pay-request`, the chat's payment request); the PQZ seller's invoice; the Zether invoice's
-offer (`pqz_invoice_offer` has no Zether twin). No invoice as a file in place of its carrier, and no class typed in
-place of the offer.
+**The carrier** (CLI-SDK-0043 to 0045; built in the pinned SDK tree, none of the three asks a node or opens a key):
+`tax_invoice_read` (the invoice a scanned text or a chat's payment request holds; it says whether a signature is
+there, never that it is good), `tax_invoice_carrier` (the carrier of an issued invoice, in each form the format has),
+`tax_invoice_request` (the carrier of a payment request nobody signed). The format is the crate `scaas-qr`'s
+`pay-request`. No invoice as a file in place of its carrier, and no class typed in place of the offer.
+
+**Kinds:** `taxSent`'s and `taxReceived`'s pages, the offers (`zether_invoice_offer`, `pqz_invoice_offer`), `pqz_tax_fit`,
+the re-reads and the seller's matches are `onRequestClocked`; the invoice's read, its check and its carrier ask no node.
+
+**PLANNED:** drawing and scanning the carrier as an image (the image layer of `scaas-qr` is not built; until then the
+carrier is its text form, pasted or shared); the payment request inside a PqChat session (SPECIFIED in `pqchat-core`).
 
 ### 12.10 DEX — SPECIFIED (`dex`)
 
@@ -1035,7 +1102,7 @@ two row kinds that never mix:
 
 **List `chatRows`**, in this order: pending PqChat sessions, Matrix invites, accepted PqChat sessions, Matrix rooms.
 Row kind `pqchat`: `session` (id), `from` (the creator, once a preview read it), `chain` (the session's chain),
-`home`, `accepted` (bool), `tree` (bool: `groupMode` 1), `epoch`, `members` (by UA). Row kind `matrix`: section 11.2's
+`home`, `accepted` (bool), `tree` (bool: `groupMode` 1), `epoch`, `members` (by UA), `unread` (section 1.3's local count; **PLANNED**: `pqchat-core` keeps no last-read mark; one item per session in the profile's settings is missing, the Rust plan's R12). Row kind `matrix`: section 11.2's
 roles. A row offers only its own kind's actions.
 
 **Value `sessionPreview`** (a pending session, before anything is written): `creator`, `members`, `admins`, `name`,
@@ -1189,7 +1256,7 @@ covers each file. Two files carry another licence and are **not** a source for a
 | Section | Learned from | Taken | Left out, and the assumption it rests on |
 |---|---|---|---|
 | 2 Navigation, panes, back | `ui/StatusQ/src/StatusQ/Layout/StatusSectionLayout*.qml`, `ui/StatusQ/src/StatusQ/Core/Theme/ThemeUtils.qml`, `ui/app/mainui/AppMain.qml`, `ui/app/mainui/panels/PrimaryNavSidebar.qml`, `ui/StatusQ/src/StatusQ/Core/Utils/NavigationHistory.qml`, `ui/StatusQ/src/StatusQ/Popups/Dialog/StatusDialog.qml` | one model layer under two layouts; selection in the model, the visible pane in the layout; one `back` order (dialog, inner detail, pane, section, leave) | the pane index kept in a view; a gesture that clears a shared preference; back handled differently in the wide layout; sections' history stacks as view objects |
-| 4 Onboarding | `src/app/modules/onboarding/states.nim`, `ui/app/AppLayouts/Onboarding/`, `ui/imports/shared/views/PasswordView.qml`, `ui/imports/shared/panels/EnterSeedPhrase.qml` | create and import paths; password score as a hint only; one field per word with suggestions and whole-phrase paste; four words typed back | keycard, sync by pairing code, "log in with a profile" (Status's own messaging identity and status-go's accounts); verifying the words only later from Settings (we verify before the seed exists) |
+| 4 Onboarding | `src/app/modules/onboarding/states.nim`, `ui/app/AppLayouts/Onboarding/`, `ui/imports/shared/views/PasswordView.qml`, `ui/imports/shared/panels/EnterSeedPhrase.qml` | create and import paths; password score as a hint only; one field per word and whole-phrase paste (its suggestions only where a toolkit's own field can give them, section 4); four words typed back | keycard, sync by pairing code, "log in with a profile" (Status's own messaging identity and status-go's accounts); verifying the words only later from Settings (we verify before the seed exists) |
 | 5.1 Accounts | `src/app/modules/main/wallet_section/accounts/`, `overview/`, `src/app/modules/shared_models/wallet_account_item.nim`, `keypair_*.nim` | account order as the user sets it; `canSign`; a balance kept until its account appears; never a false 0 | `emoji`, `colorId` (brand look); key-pair `operability`, `syncedFrom`, `migratedToColdWallet` (keycard, device sync); the undeletable default account (one key pair for chat and wallet); fiat totals (status-go's market service); watch-only accounts (PLANNED, question Q3) |
 | 5.2, 5.3 Assets | `src/app/modules/shared_models/assets_aggregator.nim`, `token_selector_builder.nim`, `src/app/modules/main/wallet_section/all_tokens/`, `assets/`, `src/app_service/service/wallet_account/balances_grouping.nim`, `ui/StatusQ/src/wallet/managetokens*.cpp`, `storybook/src/Models/{TokenGroupsModel,GroupedAccountsAssetsModel,FlatTokensModel}.qml` | a group key that is a cross-chain id and never the symbol; per-chain rows under a group; show, hide and order per group; the chain's coin not hidable; sort by name, amount or position | `tokenKey` = `<chainId>-<address>` with a zero address for the coin (EVM only: ours is (`chain`, `tokenId`)); `marketDetails`, `currencyPrice`, `change24hour` (status-go's market proxy); `communityId`, `soulbound`, `ownerToken` (communities); an error on a balance shown as "loading" (ours is a named state) |
 | 5.4 Saved addresses | `src/app/modules/main/wallet_section/saved_addresses/`, `ui/app/AppLayouts/Wallet/popups/AddEditSavedAddressPopup.qml` | the checks: name unique per environment, address valid, not saved twice, not an own account; the address fixed once saved | `ens`, `colorId`, checksum-only warnings (EVM and ENS); "belongs to a contact" (the messaging identity) |

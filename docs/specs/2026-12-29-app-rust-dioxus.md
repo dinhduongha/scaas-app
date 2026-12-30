@@ -186,8 +186,8 @@ commit `0c1b85ece5`. "Keys" is the keyboard, "pointer" the mouse, "touch" a fing
 | `Toast` | `Components/StatusToastMessage.qml`, `ui/app/mainui/ToastsManager.qml` | info, error (a code and its message), with an action, timed or staying | reachable by Tab; announced to assistive technology | click, close | tap; never used for an operation's end state, which stays in its row |
 | `EmptyState`, `LoadingState` | `Components/{LoadingComponent,LoadingSkeletonGroup,LoadingErrorComponent}.qml`, `ui/app/AppLayouts/Chat/panels/EmptyChatPanel.qml` | empty, loading (a skeleton only before the first answer), failed (a code and a retry) | — | — | — |
 | `Button` | `Controls/{StatusBaseButton,StatusButton,StatusFlatButton}.qml` | default, hovered, pressed, focused, disabled, busy; primary, plain, danger | Enter and Space | hover, click | tap |
-| `TextField`, `SecretField` | `Controls/{StatusInput,StatusBaseInput}.qml`, `Controls/StatusPasswordInput.qml`, `ui/imports/shared/views/PasswordView.qml` | pristine, valid, invalid (a message), with a counter; a secret field never shows its value unless the user asks, and is cleared when its dialog closes | Enter moves on | a show control | no suggestions, no autocorrect, no capitalisation (section 10) |
-| `SeedWordsInput` | `ui/imports/shared/panels/EnterSeedPhrase.qml` | per word: empty, a prefix of a word, a word, not a word | Tab and Enter take the first suggestion; Space moves on; a pasted phrase fills every field | click a suggestion | tap a suggestion; one, two or three columns by the width |
+| `TextField`, `SecretField` | `Controls/{StatusInput,StatusBaseInput}.qml`, `Controls/StatusPasswordInput.qml`, `ui/imports/shared/views/PasswordView.qml` | `TextField`: pristine, valid, invalid (a message), with a counter. `SecretField`: empty or not empty and nothing else while it is typed (no validity, no counter, no strength per key: its value is read only by an action, section 10); its message comes with the action's answer; it never shows its value unless the user asks, and is cleared when its dialog closes | Enter moves on | a show control | no suggestions, no autocorrect, no capitalisation (section 10) |
+| `SeedWordsInput` | `ui/imports/shared/panels/EnterSeedPhrase.qml` | per word while typing: empty or not empty, nothing else. **No suggestions and no per-key check**: the words are secret fields, read once at submit; the answer then marks which positions are not words of the list (the core's check) and the user corrects those. Status's suggestions are not taken | Space, Tab and Enter move to the next field; a pasted phrase is split over the fields by a fixed script inside the form, never sent to the Rust side before submit | — | one, two or three columns by the width; "show the words I type" |
 | `SeedWordsReveal` | `ui/imports/shared/panels/SeedPhrase.qml` | covered until the user uncovers; uncovered only while held open | — | — | — |
 | `QrImage`, `QrScanner` | `ui/app/AppLayouts/Wallet/popups/ReceiveModal.qml`, `Components/StatusQrCodeScanner.qml` | scanner: asking for the camera, denied (with what to do), scanning, read, not ours | Esc closes | — | — |
 | `Menu` | `Popups/StatusMenu.qml`, `Controls/StatusSecondaryActionHandler.qml` | open; a disabled entry stays visible with its reason | arrows, Enter, Esc | right click | long press |
@@ -254,11 +254,11 @@ profile** (locked: every seed locked, the Matrix client closed, every model empt
 | Moment | What the app does | Why |
 |---|---|---|
 | The user locks | `lockProfile`; the unlock screen replaces every screen; `open` and `selection` are emptied | no screen of the profile stays drawn behind the lock |
-| Idle for `autoLockMinutes` | the same | VM §9.2 |
+| Idle for `autoLockMinutes` | the same. **A flow in `proving` holds the idle lock off up to `provingLockHoldMinutes`** (30, a constant); past it the profile locks | VM §2.2, §9.2 |
 | The app goes to the background (`appBackgrounded`) | every revealed secret is dropped at once and its screen leaves `reveal`; a cover is drawn over the app before the system takes its switcher snapshot (section 13); the auto-lock clock starts | the system keeps a picture of the last frame |
-| The app returns (`appForegrounded`) | locks if the time away exceeds `autoLockMinutes` (measured on the monotonic clock, which a user cannot set back) | VM §2.2 |
+| The app returns (`appForegrounded`) | locks if the time away exceeds `autoLockMinutes` (or, while a proof ran, `provingLockHoldMinutes`) (measured on the monotonic clock, which a user cannot set back) | VM §2.2 |
 | The system kills the process in the background | nothing to do: no secret outlives the process, the profile is locked at the next start by construction; operations already signed are in the SDK's state and resume from the chain (`op resume`) | CLI-SDK-0009, CLI-SDK-0018 |
-| A proof or a prepare is interrupted (the app suspended or killed in `proving`) | nothing was signed and nothing was sent: the SDK's prepare returned no value. After a suspension the proof continues if the process lived, and the screen shows `proving` still; after a kill the user starts the operation again from an empty form (a form is not persisted: it can hold a plaintext amount) | VM §12.1 |
+| A proof or a prepare is interrupted (the app suspended or killed in `proving`) | nothing was signed and nothing was sent: the SDK's prepare returned no value. After a suspension the proof continues if the process lived, and the screen shows `proving` still; after a kill the user starts the operation again from an empty form (a form is not persisted: it can hold a plaintext amount) A lock the user asks for or a lock of the device during `proving` or `review` wins at once and drops the prepared, unsigned operation: the note `droppedByLock` is shown after the unlock, and the form is empty | VM §2.2, §12.1 |
 | A scan of a pool is interrupted | the scan ends without a result or with what the SDK kept; the view shows the last scan the SDK kept and its block; **the app does not start it again by itself** at return | CLI-TUI-0035 (3): a scan only on the user's request |
 | A signed operation's send is interrupted | the row stays `inFlight` (`signed`); the SDK sends it at the next open; never drawn as failed | VM §12.1 |
 | Chat while the seeds are locked | stays available (D23); it closes with the profile | VM §11.1 |
@@ -279,12 +279,23 @@ that skips the gate (Status has one; it is not taken).
    contract names;
 5. in a URL, a deep link, a QR payload, a notification, a share or a file name.
 
-**How a secret is typed.** A secret field is an uncontrolled input: its value is bound to no signal and is read once,
-by the submit action, which hands it to the core as a zeroising buffer and clears the field. Its attributes ask the
+**How a secret is typed.** A secret field is an uncontrolled input: its value is bound to no signal, **no handler runs
+on its key or input events**, and it is read once, by the action the user starts (submit), which hands it to the core
+as a zeroising buffer and clears the field. So nothing that needs the value at every key exists for a secret field: no
+suggestion, no per-word state, no live strength meter. The passphrase's hint (VM §4 `passphraseHint`) and the words'
+check are answers of the action. Its attributes ask the
 platform to learn nothing from it: `type="password"`, `autocomplete="off"`, `autocapitalize="none"`,
 `autocorrect="off"`, `spellcheck="false"`. The seed-word fields are `type="password"` too, so that a phone's keyboard
 neither predicts nor learns them; "show the words I type" changes how the field is drawn, not its type (**to
 verify** on each WebView, XM3: the CSS property that uncovers a password field's text).
+
+**Autofill is turned off by the shell, not asked for by the page.** A password field invites the platform's autofill
+and "save this password" offer, which `autocomplete="off"` does not stop: Android's autofill framework would offer to
+save a passphrase or a seed word to the user's cloud password manager, and WebView2's general autofill keeps typed
+names and addresses in its profile folder. The Android shell marks the WebView and its descendants as not important
+for autofill; the Windows shell turns off WebView2's password-save and general-autofill settings; WKWebView and
+WebKitGTK are checked for an offer (**to verify**, X4 and XM3: no save offer and no suggestion appears on any secret
+field, and no typed value is in the WebView's data directory).
 
 **How a secret is shown.** The words of a seed, a recovery key and a revealed vault field must be drawn, so they pass
 through the WebView. They are sent for one frame's use, are removed from the page when the screen leaves `reveal`, at
@@ -299,8 +310,14 @@ of the view model reads.
   those can be overwritten by the app.** Removing the element makes the memory unreachable; it does not erase it.
 - On Linux and macOS the page runs in a separate web-content process of the engine, on Windows in WebView2's
   processes, on Android in the system WebView's renderer, whose version the device decides. Their memory, their swap
-  and their crash dumps are outside what the app zeroises or locks. The Rust side's own copy is in a zeroising,
-  memory-locked buffer where the platform allows it; that protects one copy of several.
+  and their crash dumps are outside what the app zeroises or locks.
+- **The app's own Rust process holds copies it cannot erase either.** The buffer handed to the core is zeroising and
+  memory-locked where the platform allows it; but before it, the submit event's form values arrive deserialised as
+  ordinary strings; a revealed secret is a text node of the VirtualDom; and the edits that carry that node to the
+  WebView are serialised into a buffer. Those three are freed, not overwritten. So rule 1 has one stated exception:
+  **a reveal's text is in a VNode for as long as the reveal is on screen**, and a typed secret is in an event's
+  strings for the length of the submit handler. The zeroised buffer protects one copy of several, on the Rust side
+  too.
 - So this front-end's guarantee is weaker than the terminal UI's and the core's: it **shortens the time** a secret
   is in the WebView and **never stores** it, but it does not claim the secret is gone from memory after use. An
   attacker who can read the process's memory, or who has code running in the WebView, reads it. The second is what
@@ -318,7 +335,7 @@ The WebView is a renderer of the app's own bundled page and of nothing else.
 
 | Property | Means | Test |
 |---|---|---|
-| **No remote content.** The page, its scripts, styles, fonts and images come from the app's bundle through the custom protocol. No network request is ever made by the WebView: the node, the homeserver and every endpoint are spoken to by the Rust side | a content-security policy in the page's head (`with_custom_head` or `with_custom_index`; the API has no policy setter): target `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src` only what Dioxus's own channel needs; `object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'` | a page that asks for a remote script, image, style, frame and fetch gets none (a local listener sees no request); recorded per WebView |
+| **No remote content.** The page, its scripts, styles, fonts and images come from the app's bundle through the custom protocol. No network request is ever made by the WebView: the node, the homeserver and every endpoint are spoken to by the Rust side | a content-security policy in the page's head (`with_custom_head` or `with_custom_index`; the API has no policy setter): target `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src` only what Dioxus's own channel needs; `object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'` On Android the shell also blocks every network load of the WebView in its settings, which is stronger than a policy (**to verify** at X0 that the custom protocol's assets still load under it) | a page that asks for a remote script, image, style, frame and fetch gets none (a local listener sees no request); recorded per WebView |
 | The policy is as strict as the interpreter allows, and no stricter claim is made | Dioxus's interpreter may need an inline script and a loopback channel for its edits; X0 records exactly what the pinned version needs (a hash or a nonce for its script, the one `connect-src` origin) and the policy allows that and nothing more. `'unsafe-eval'` is not allowed; if the pinned version cannot run without it, that is reported before any screen is built | the policy string is a constant with a test that fails on `*`, `'unsafe-inline'` without a hash, `'unsafe-eval'`, `http:` or a remote host |
 | **No navigation out.** The WebView never leaves the app's own origin | `with_navigation_handler` returns false for every other URL; a new-window request is denied; no `<a href>` to an outside URL exists in the tree | a script that sets `location` or calls `window.open` changes nothing |
 | **Links are opened by the user, outside.** A link in a message is a span (VM §11.5), drawn as text | activating it opens a confirmation that shows the whole URL, its host in ASCII form, and only `https`; on confirm the Rust side hands it to the system browser. Nothing is fetched for a preview | a message with `javascript:`, `data:`, `file:`, a custom scheme, an IDN look-alike and a bidirectional override is drawn inert; only the `https` one offers the confirmation |
@@ -329,7 +346,23 @@ The WebView is a renderer of the app's own bundled page and of nothing else.
 | **What the page may ask the platform** | camera only while the scanner is open (section 13); no geolocation (the WebView's setting is turned off, since `wry` turns it on), no microphone, no notifications from the page, no clipboard read from the page | a page script asking for each is denied |
 | **Files** | drag and drop into the window is off (`with_disable_drag_drop_handler`) except on the one control that takes a file; a dropped or picked file is read by the Rust side, never navigated to | dropping an HTML file on the window does not load it |
 | **The WebView's own data** | an app-private directory (`with_data_directory`), emptied at start; no cache of pages (there is no remote page to cache) | after a session with canaries typed into every secret field, no file under the app's directories holds one |
-| **An old system WebView** | on Android the version is read at start; below the floor X0 fixes, the app says so and does not open a profile | a faked version string shows the refusal |
+| **An old system WebView** | the WebView is the system's on every platform but none bundles it: the Android WebView, WebView2 and WebKitGTK versions are read at start (WKWebView's is the system's version); below the floor X0 fixes for each, the app says so and does not open a profile | a faked version string shows the refusal |
+
+**The browser extension's bridge (CLI-SDK-0037 (I5); desktop only).** The extension holds no key at first: it forwards
+a page's request to this app by the browser's native messaging. That surface is the Rust side's, not the WebView's,
+and it is the one way a request from outside reaches the app besides a deep link:
+
+- a small host binary (`app-rust/src/bin/` or a crate beside it), started by the browser, speaks length-prefixed JSON
+  on its standard streams and passes each request to the running app over a local socket that only the user's account
+  can open; if the app is not running or the profile is locked, the answer is that name and nothing is queued;
+- the host's manifest names the one extension id allowed; a request carries the asking page's origin, set by the
+  extension, never by the page;
+- a request is data, as a deep link is: bounded before parsing, one pending at a time, shown as a notice; the review
+  (VM §12.1) is drawn **in this app's window**, with the origin on its first line, and confirm is the user's there;
+- refused by name, before any review: `eth_sign` and `personal_sign`; a UA key asked to sign a message a page chose;
+  anything but a native EOA's typed EIP-712 data with a decoded review (I3); a request from a subframe (I4);
+- nothing but the result (a signature, a transaction hash, a refusal's name) goes back; no key, no account list
+  beyond what the user connected to that origin.
 
 Fixed scripts the app may evaluate, all in `src/js/`: reporting which lines of a review are in view (if the pinned
 Dioxus has no element-visibility event), setting the keyboard's inset as a CSS variable, moving focus into a dialog,
@@ -346,15 +379,18 @@ The profile root is excluded from cloud backup and device transfer on every plat
 
 | Platform | Store | The gate | State of the Rust support (read 2026-12-29) | If it is not enough: the smallest native piece |
 |---|---|---|---|---|
-| Linux | the Secret Service (GNOME Keyring, KWallet) through the `keyring` crate | the desktop session's own unlock; there is no biometric gate we rely on | `keyring` 4.2.0 | none. Without a Secret Service the option is not offered: passphrase only |
-| Windows | Credential Manager (DPAPI) through `keyring`; Windows Hello as the gate where present | Windows Hello's prompt | `keyring` covers the store; the Hello prompt is **to verify** (X3) | a call to `UserConsentVerifier` from Rust |
+| Linux | the Secret Service (GNOME Keyring, KWallet) through the `keyring` crate | the desktop session's own unlock; there is no biometric gate we rely on | `keyring` 4.2.0 | none. **Residual: the Secret Service gives an unlocked collection's items to any program of the user's session, without a prompt.** With the option on, any program running as the user opens the profile without the passphrase. The option is off by default, and its switch says exactly that. Without a Secret Service it is not offered |
+| Windows | Credential Manager (DPAPI) through `keyring`; Windows Hello as the gate where present | Windows Hello's prompt | `keyring` covers the store; the Hello prompt is **to verify** (X3) | a call to `UserConsentVerifier` from Rust. **Residual: that prompt is a yes-or-no answer, not a key released by the prompt, and DPAPI opens the item for any program running as the user.** The same sentence on the switch as on Linux; off by default. A key that Hello itself releases (a credential of the Windows Hello key store) would close it: not in the first version |
 | macOS | Keychain, this device only, with an access-control flag for the current biometric set or the login password | Touch ID or the password, enforced by the Keychain item itself | `keyring` 4.2.0 feature `keychain` / `protected`; access-control flags **to verify** (X3) | a call into `Security.framework` for the item's access control |
 | Android | Android Keystore (StrongBox where the device has it): an AES key that requires user authentication wraps the platform secret; the wrapped bytes sit in the app's private files | `BiometricPrompt` bound to that key (a `CryptoObject`): the secret cannot be unwrapped without the prompt succeeding. Class 3 (strong) biometrics or the device credential | `keyring` 4.2.0 feature `android` stores an item; a key **bound to authentication** and its prompt are not covered. `robius-authentication` 0.3.1 gives a yes-or-no prompt, which a modified device can skip, so it is not enough alone | **about one Kotlin file** (`platform/android/…/KeyGate.kt`): make the key with `setUserAuthenticationRequired(true)` and `setInvalidatedByBiometricEnrollment(true)`, show the prompt, wrap and unwrap; called through `manganis::android::with_activity`. Learned from the Status app's `mobile/android/qt6/src/app/status/mobile/SecureAndroidAuthentication.java` and `ui/StatusQ/src/keychain_android.cpp`; written again |
 | iOS | Keychain item, `WhenPasscodeSetThisDeviceOnly`, access control `biometryCurrentSet` | Face ID or Touch ID, enforced by the Keychain item; `NSFaceIDUsageDescription` in `Info.plist` | `keyring` feature `keychain` / `protected` (`apple-native-keyring-store`) lists iOS; the access-control flags are **to verify on a device** (XM5, needs a Mac) | **one Swift or Objective-C file**: `SecItemAdd` / `SecItemCopyMatching` with `SecAccessControl`, as the Status app's `ui/StatusQ/src/keychain_apple.mm` does; written again |
 
 Rules for every platform: a changed biometric enrolment invalidates the platform secret (the user types the passphrase
-and turns the option on again); a failed or cancelled prompt leaves the profile locked; nothing is stored "silently"
-without a gate (Status's second, promptless store for "stay logged in" is not taken); turning the option off deletes
+and turns the option on again); a failed or cancelled prompt leaves the profile locked; the option is **off by
+default on every platform** and is turned on only after the passphrase is typed; where the store is not bound to the
+prompt (Linux, Windows: the residual in the table) the switch states that any program of the session can then open
+the profile, and the settings screen keeps the sentence beside it; no second, promptless store exists (Status's
+"stay logged in" is not taken); turning the option off deletes
 the platform secret first. What hardware does not do is said on the settings screen: it gates one secret on this
 device, it does not protect a seed from code running inside the app.
 
@@ -369,7 +405,7 @@ Every native piece is our own file under `platform/`, a few dozen lines, called 
 | App goes to the background or returns | Android `onPause` / `onResume` in `J:StatusQtActivity.java`; iOS a suspend bridge. It has no lock on return | `tao`'s `Suspended` / `Resumed` through `use_wry_event_handler` | none expected (**to verify** on both, XM1). Low memory is not delivered: not needed, the app keeps nothing it cannot lose |
 | A long proof while the app is not in front | a separate always-running service process for its backend (`M:statusgo_service`, ADR 0001) | nothing | Android stops a background app's work after a short time. Smallest piece: a **foreground service of the short kind** that the shell starts when `proving` begins and stops when it ends, with a notice that says only that the app is working. iOS: `beginBackgroundTask`, which gives a short, system-chosen time; a longer proof is suspended and continues at return. No always-running service is taken. How long proofs take on a phone is **unmeasured** (section 18) |
 | The secure-screen flag | nothing: no `FLAG_SECURE` and no screenshot protection was found in its sources | nothing | Android: `FLAG_SECURE` set on the window while a screen is marked secret, and for the whole app when the user chooses (one call through `with_activity`); it also blanks the switcher's picture. iOS has no public way to stop a screenshot: the shell draws a cover at "will resign active" so the switcher's picture is blank, hides secrets while the screen is being captured or mirrored, and VM §10's `captureRisk` warning is shown. Windows: exclude the window from capture while secret. macOS: the window's no-sharing mode, treated as best effort. Linux: none exists; the warning is shown |
-| Deep links | `N:urlschemeevent.cpp`, intent filters in `J:StatusQtActivity.java`, an iOS URL scheme and associated domains | `[deep_links]` in `Dioxus.toml` writes the manifest and plist entries; delivery at run time is `tao`'s `Opened` event, not confirmed on Android | our scheme is the `scaas:` URI of the QR format (CLI-QR-0002) and nothing else. A link is **data**: it fills a form or opens an invoice's first screen, makes no request and signs nothing (VM §12.9). If delivery fails on Android: read the intent's data in `MainActivity` (a few lines). No web domain is claimed |
+| Deep links | `N:urlschemeevent.cpp`, intent filters in `J:StatusQtActivity.java`, an iOS URL scheme and associated domains | `[deep_links]` in `Dioxus.toml` writes the manifest and plist entries; delivery at run time is `tao`'s `Opened` event, not confirmed on Android | our scheme is the `scaas:` URI of the QR format (CLI-QR-0002) and nothing else. A link is **data**: it fills a form or opens an invoice's first screen, makes no request and signs nothing (VM §12.9). **A link never replaces or dismisses anything.** It is bounded (4 KiB, checked before any parsing) and held as **one pending item**: a second link while one is pending is dropped. It is shown as a notice ("a payment link is waiting") that the user opens or discards. While the profile is locked the notice waits behind the unlock and nothing of the link is parsed or shown before it; while a flow or a dialog is open (`open` not empty) the notice sits beside it and the flow is untouched. A form filled from a link says so on its first line. If delivery fails on Android: read the intent's data in `MainActivity` (a few lines). No web domain is claimed |
 | QR by camera | `I/controls/QRCodeScanner` over a Qt camera module | on Android `wry` turns a page's camera request into the runtime permission; WKWebView grants capture; **Linux's WebView denies it** | one fixed script draws camera frames to a canvas and hands a grey-level frame to Rust a few times a second, where `scaas-qr`'s image layer decodes it (PLANNED there). The camera permission is declared (`CAMERA`, `NSCameraUsageDescription`) and asked for only when the scanner opens. On Linux the scanner takes an image file or a pasted image instead |
 | Share out (an address, an invoice's text) | `N:shareutils_android.cpp`, `J:ShareUtils.java`, `N:shareutils_ios.mm` | nothing | Android: an `ACTION_SEND` intent (a few lines). iOS: `UIActivityViewController`. Desktop: copy. **Never a secret, never a view key, never a profile export** |
 | Share in (text sent to the app) | intent filters, an iOS share extension | nothing | not in the first version. An iOS app extension is refused while the app holds the profile open (CLI-UPR-0014), so share-in on iOS would be a design of its own |
@@ -385,6 +421,8 @@ Every native piece is our own file under `platform/`, a few dozen lines, called 
 | Haptics, shake, save to gallery, in-app update | small helpers | nothing | none taken |
 
 Android manifest of the first version: `INTERNET`, `CAMERA` (asked when the scanner opens), `USE_BIOMETRIC`,
+`POST_NOTIFICATIONS` (Android 13 and later show the proof's notice only with it; asked when the first proof starts, and
+a refusal changes nothing but the notice),
 `FOREGROUND_SERVICE` with its short-service type; `allowBackup="false"` and the data-extraction rules that exclude the
 app's files (D29; Status sets `allowBackup="true"`). No `REQUEST_INSTALL_PACKAGES`, no NFC, no boot receiver.
 iOS `Info.plist`: `NSCameraUsageDescription`, `NSFaceIDUsageDescription`, `NSLocalNetworkUsageDescription`; no
@@ -465,7 +503,8 @@ Orca on Linux; Narrator on Windows), recorded in the spike report.
 The SDK's documents in SCaaS `dev` hold gas figures and sizes; they hold **no measured time or memory for a proof, a
 scan or a key derivation on a phone**. So no figure is given here.
 
-- The first mobile task that links the `scaas` build (XM6) measures, on at least one mid-range Android device and
+- **The measurement comes before the pool screens** (plan XM0, a test binary with no screen; XM6 repeats it through
+  the finished app). It measures, on at least one mid-range Android device and
   one iPhone, with the release profile: the time and the peak memory of each operation that proves (Zether transfer
   and unshield, PQZ transfer and unshield at the build's parameter set, each pool's withdraw), of a scan over a
   stated number of notes, of a vault's unlock, and of the profile's key derivation; and it records them in a run
@@ -494,9 +533,10 @@ scan or a key derivation on a phone**. So no figure is given here.
 | Level | What | Runs on |
 |---|---|---|
 | Presenter | the flow fixtures of `app-viewmodel` (the plan's VM2, VM3) | any machine |
-| Render | for every fixture state, the screen rendered to markup at a **wide** and at a **narrow** size shows every role the contract lists for that state, with its accessible name (the plan's VM7); inert text stays text | any machine (`dioxus-ssr`; no WebView) |
+| Render | for every fixture state, the screen rendered to markup at a **wide** and at a **narrow** size shows every role the contract lists for that state, with its accessible name (the plan's VM7); inert text stays text | any machine (`dioxus-ssr`; no WebView). **This level computes no layout**: the same markup comes out at both sizes, so it proves the roles exist, not that they can be seen |
+| Layout | per screen, in a real engine (headless Chromium over the rendered markup with the app's CSS; WebKitGTK for the hardening rows): at 1280 px and at 360 px every role the fixture lists is **visible, inside the viewport or reachable by scrolling its own pane, and not covered**; "reject", the confirm control and the detail pane by name | any machine with the headless browser, pinned |
 | Hardening | section 11's table, against the real WebView | Linux for WebKitGTK and the Android emulator; a Windows machine for WebView2; a Mac for both WKWebViews |
-| Secrets | canaries typed into every secret field and shown in every reveal; afterwards no canary in the app's directories, its logs, the clipboard or a view-model snapshot | every platform's shell |
+| Secrets | canaries typed into every secret field and shown in every reveal; afterwards no canary in the app's directories, its logs, the clipboard or a view-model snapshot (required absent). A core dump of the app's own process taken after the reveal closed is scanned too and reported as **expected present, bounded in time**: the test records whether and how long a canary stays, and fails only if one is found in a signal or a snapshot | every platform's shell |
 | Input | section 14's matrix | per platform |
 | Lifecycle | background and return with a short and a long time away; a kill in the background; a proof interrupted; a scan interrupted; a rotation and a resize in the middle of a flow (the flow's state is unchanged, since no size is in it) | the Android emulator; an iOS simulator and one device |
 | Key gate | a platform secret stored, read after the prompt, refused after a cancelled prompt, invalidated by a new enrolment | Android emulator (it has a simulated fingerprint); iOS needs a device for Face ID's real path |
