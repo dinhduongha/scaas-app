@@ -254,17 +254,19 @@ profile** (locked: every seed locked, the Matrix client closed, every model empt
 | Moment | What the app does | Why |
 |---|---|---|
 | The user locks | `lockProfile`; the unlock screen replaces every screen; `open` and `selection` are emptied | no screen of the profile stays drawn behind the lock |
-| Idle for `autoLockMinutes` | the same. **A flow in `proving` holds the idle lock off up to `provingLockHoldMinutes`** (30, a constant); past it the profile locks | VM §2.2, §9.2 |
+| Idle for `autoLockMinutes` | the same, except while a proof runs: [the contract's rule on a lock and a running operation](../../app-common/viewmodel/view-model-contract.md#lock-and-proof), which is stated there once and not repeated here | VM §2.2, §9.2 |
 | The app goes to the background (`appBackgrounded`) | every revealed secret is dropped at once and its screen leaves `reveal`; a cover is drawn over the app before the system takes its switcher snapshot (section 13); the auto-lock clock starts | the system keeps a picture of the last frame |
-| The app returns (`appForegrounded`) | locks if the time away exceeds `autoLockMinutes` (or, while a proof ran, `provingLockHoldMinutes`) (measured on the monotonic clock, which a user cannot set back) | VM §2.2 |
+| The app returns (`appForegrounded`) | locks if the time away exceeds `autoLockMinutes`; a proof that ran meanwhile follows the same rule of the contract (measured on the monotonic clock, which a user cannot set back) | VM §2.2 |
 | The system kills the process in the background | nothing to do: no secret outlives the process, the profile is locked at the next start by construction; operations already signed are in the SDK's state and resume from the chain (`op resume`) | CLI-SDK-0009, CLI-SDK-0018 |
-| A proof or a prepare is interrupted (the app suspended or killed in `proving`) | nothing was signed and nothing was sent: the SDK's prepare returned no value. After a suspension the proof continues if the process lived, and the screen shows `proving` still; after a kill the user starts the operation again from an empty form (a form is not persisted: it can hold a plaintext amount) A lock the user asks for or a lock of the device during `proving` or `review` wins at once and drops the prepared, unsigned operation: the note `droppedByLock` is shown after the unlock, and the form is empty | VM §2.2, §12.1 |
+| A proof or a prepare is interrupted (the app suspended or killed in `proving`) | nothing was signed and nothing was sent: the SDK's prepare returned no value. After a suspension the proof continues if the process lived, and the screen shows `proving` still; after a kill the user starts the operation again from an empty form (a form is not persisted: it can hold a plaintext amount) A lock of the profile during a flow follows the contract's rule linked above: only the user's own lock ends a proof; **a device lock is `appBackgrounded`**, and on Android the short foreground service lets the proof finish behind the lock screen | VM §2.2, §12.1 |
 | A scan of a pool is interrupted | the scan ends without a result or with what the SDK kept; the view shows the last scan the SDK kept and its block; **the app does not start it again by itself** at return | CLI-TUI-0035 (3): a scan only on the user's request |
 | A signed operation's send is interrupted | the row stays `inFlight` (`signed`); the SDK sends it at the next open; never drawn as failed | VM §12.1 |
 | Chat while the seeds are locked | stays available (D23); it closes with the profile | VM §11.1 |
 
-The profile being locked is the default state of every cold start on every platform; there is no "stay logged in"
-that skips the gate (Status has one; it is not taken).
+The profile being locked is the default state of every cold start on every platform. There is no "stay logged in"
+setting of the app's own (Status has one; it is not taken). **With platform unlock turned on, the gate is the
+platform's:** a prompt on macOS, Android and iOS; on Windows a yes-or-no prompt; **on Linux no prompt at all**, the
+profile opens at start for whoever runs in the session, which is what section 12 says of it.
 
 ## 10. Secrets — SPECIFIED, with what a WebView keeps stated plainly
 
@@ -353,18 +355,26 @@ a page's request to this app by the browser's native messaging. That surface is 
 and it is the one way a request from outside reaches the app besides a deep link:
 
 - a small host binary (`app-rust/src/bin/` or a crate beside it), started by the browser, speaks length-prefixed JSON
-  on its standard streams and passes each request to the running app over a local socket that only the user's account
-  can open; if the app is not running or the profile is locked, the answer is that name and nothing is queued;
-- the host's manifest names the one extension id allowed; a request carries the asking page's origin, set by the
-  extension, never by the page;
+  on its standard streams and passes each request to the running app over a local socket of the user's own, created
+  with owner-only rights; nothing is queued while the app is not running or the profile is locked;
+- **one pairing, confirmed in the app:** the extension's key is shown with a code the user compares; until then, and
+  for every origin the user has not connected, the answer is one name (`BridgeUnavailable`) whatever the app's state,
+  and no account or connected list is given. The host's manifest names the one extension id allowed; with no store
+  channel that id is fixed by a key in the extension's own manifest, built from source like the rest;
+- a request carries the asking page's origin, set by the extension, never by the page. **Residual, stated: the origin
+  is a claim.** Any program of the user's session can read the browser's stored pairing key, open the socket without
+  the host binary and name any origin; a check of the peer process is best effort and not relied on. So the review's
+  first line reads "asked by `<origin>`, as claimed by the browser extension's bridge; not proven", and the user
+  signs by the decoded data;
 - a request is data, as a deep link is: bounded before parsing, one pending at a time, shown as a notice; the review
-  (VM §12.1) is drawn **in this app's window**, with the origin on its first line, and confirm is the user's there;
-- refused by name, before any review: `eth_sign` and `personal_sign`; a UA key asked to sign a message a page chose;
-  anything but a native EOA's typed EIP-712 data with a decoded review (I3); a request from a subframe (I4);
-- nothing but the result (a signature, a transaction hash, a refusal's name) goes back; no key, no account list
-  beyond what the user connected to that origin.
+  is drawn **in this app's window** and confirm is the user's there;
+- what is answered and what is refused by name is the contract's section 12.15 and nothing more; the bridge exists
+  only in a `scaas` build (CLI-SDK-0037 (I2): the SDK signs);
+- nothing but the result (a signature, a refusal's name) goes back; no key, and no account beyond those the user
+  connected to that origin.
 
-Fixed scripts the app may evaluate, all in `src/js/`: reporting which lines of a review are in view (if the pinned
+Fixed scripts the app may evaluate, all in `src/js/`: splitting a pasted phrase over the seed-word fields inside the
+form (nothing leaves the form), reporting which lines of a review are in view (if the pinned
 Dioxus has no element-visibility event), setting the keyboard's inset as a CSS variable, moving focus into a dialog,
 and drawing camera frames to a canvas for the scanner. Each takes no argument made from outside text.
 
@@ -374,7 +384,9 @@ What the operating system holds is **one random 32-byte platform secret per user
 `open_platform` (`scaas-profile`; `ProfileUnlock::Platform`), and nothing else: never the passphrase, never a seed,
 never a vault key (the SCaaS research `2026-11-27-mobile-key-storage.md`, summary). The passphrase always opens the
 profile; the platform secret is a convenience the user turns on (VM §9.2 `biometricUnlock`, after the passphrase is
-typed, CLI-UPR-0026). A platform secret that is stale or gone (`ProfileKeychainStale`) falls back to the passphrase.
+typed, CLI-UPR-0026). **CLI-UPR-0023 (the owner's ruling) accepts the risk** that everyone enrolled on the OS account
+opens a profile whose platform unlock is on; and platform unlock **never opens a seed or an imported secret key that
+carries its own passphrase**: that passphrase is only typed. A platform secret that is stale or gone (`ProfileKeychainStale`) falls back to the passphrase.
 The profile root is excluded from cloud backup and device transfer on every platform (D29).
 
 | Platform | Store | The gate | State of the Rust support (read 2026-12-29) | If it is not enough: the smallest native piece |

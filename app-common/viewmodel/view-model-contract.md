@@ -77,21 +77,23 @@ carry formatted text says so by name (`bodyFormatted`, section 11.3) and is then
 
 ### 1.2 Reads the user asks for — SPECIFIED
 
-Three kinds of read exist, and a view model says which each of its reads is:
+Four kinds of read exist, and a view model says which each of its reads is:
 
 | Kind | When it runs | Examples |
 |---|---|---|
 | `auto` | when the view opens, on a core event, or on a bounded interval | native balances, the room list, an operation's state |
 | `onRequest` | only on the user's action on that screen; never at open, on an interval, on an event or in the background | a breach check, a DEX read, an admin read |
 | `onRequestClocked` | as `onRequest`, and the next control that asks a node becomes live on the profile's 10-second clock, never at the read's return (CLI-TUI-0037) | every read of the pools' and the taxed payment's views that asks a node and that the user can repeat or continue (CLI-TUI-0037 (1)): a pool's scan, replay and view scan; the import of an opening; a page of a sent list; a page of a received list; the read of what is owed and of its next step; the PQZ pool's availability. By this contract's own choice also the read of a confidential balance (sections 12.5, 12.6), whose duration follows the amount |
+| `openingRequest` | **made by a view when it opens, at most once for each such read in one opening of the user profile**; sent at the profile's clock boundary (below), never at once while a clocked step is running; never repeated by a timer, an event or a second opening of the view. The same read asked again by the user is `onRequestClocked` | the PQZ pool's `availability` (section 12.8); the Zether pool's `loadReference` at the first opening of the pool's screens of a chain (section 12.7; the SDK also holds it to once a process) |
 
 For `onRequestClocked` the view model carries `nextRequestAt` (a monotonic-clock time, a multiple of 10 s from the
 read's request) and `waitingSeconds`; a control that asks no node, cancel and leaving the view are live at once.
 **There is one clock for the open user profile**, shared by every view and every kind of clocked read: while the step
 of one clocked read is running, every control of every view whose act asks a node waits for the same boundary (the
 next page, the same read again, another clocked read, an operation's preparation), and so does a view's own opening
-request. Every action of sections 12.5 to 12.9 that asks a node says which kind it is; one that names none is a defect
-of this text, not `auto`.
+request. An `openingRequest` is the one request a client sends at the boundary by itself (CLI-TUI-0037 (5)); it starts
+a step of the same clock like any clocked read. Every action of sections 12.5 to 12.9 that asks a node says which
+kind it is; one that names none is a defect of this text, not `auto`.
 
 ### 1.3 Nothing follows from a decrypted value — SPECIFIED
 
@@ -160,12 +162,28 @@ The core receives three inputs from every platform's shell, the same on all: `ap
 - `appForegrounded` locks if the time away exceeds `autoLockMinutes`, and the event `locked` follows.
 - A proof, a scan or a key derivation that the platform interrupts ends in its own error or stays in flight as the SDK
   says (section 12.1); no view model invents an end for it.
-- **A running proof holds off the idle lock, up to `provingLockHoldMinutes`** (a constant of the build, 30; not a
-  setting): while a flow is in `proving`, neither idle time nor time in the background locks the profile before that
-  bound. Past the bound the profile locks. **A lock the user asks for and a lock of the device always win**, at once.
-  A lock during `proving` or `review` drops the prepared, unsigned operation: nothing was signed, the flow ends in the
-  note `droppedByLock`, shown after the unlock on the screen the flow started from, and the form is empty (it could
-  hold a plaintext amount). An operation already signed is a job and is not touched by a lock.
+
+<a id="lock-and-proof"></a>**A lock and a running operation** (the one statement of this rule; the front-end specs link here):
+
+1. **A running proof holds off the idle lock, up to `provingLockHoldMinutes`** (a constant of the build, not a setting:
+   30, a placeholder until the phone measurement of the Rust plan's XM0), counted from the proof's start. While a flow
+   is in `proving`, neither idle time nor time in the background locks the profile before that bound.
+2. **Only the user's own lock of the app** (`lockProfile`, `switchProfile`) ends a running proof, at once.
+3. **A lock of the device is `appBackgrounded`, not a lock of the profile:** every revealed secret and every typed
+   secret drops at once and the cover is drawn; what the proof needs stays until the proof ends or the bound is
+   reached. The system's lock screen guards the app meanwhile.
+4. **When the proof ends** in front, the idle clock starts afresh from that moment (`autoLockMinutes` from the end,
+   not from the last input before it). When it ends while the app is away or the device is locked, the finished
+   operation waits at its review, behind the device's unlock, **until the bound of rule 1 counted from the proof's
+   start**; if the user has not returned by then, the profile locks and the operation is dropped (rule 5).
+5. **What a lock of the profile drops, by name.** Where the flow carried no signature (a lock in `proving`, in
+   `review`, or at the bound), the prepared operation is dropped: the flow ends in the note `droppedByLock`, shown
+   after the unlock on the screen the flow started from, saying that nothing was signed; the form is empty (it could
+   hold a plaintext amount). **Once a signature exists** (a registration's per-write review, a pool plan's later
+   step, a signed write not yet sent) a lock never reads "nothing was signed": the flow ends as section 12.3's third
+   outcome, with the signatures made, the writes sent and their states, and the writes dropped; a pool's step that
+   was owed stays owed, as the SDK keeps it, and is started again by the user. An operation already sent is a job and
+   is not touched by a lock.
 
 ## 3. Account list — SPECIFIED
 
@@ -498,8 +516,10 @@ one read; `strict_majority` is the option; a write sends the same signed bytes t
 
 **Values and actions:** `environment` (`setEnvironment`), `language` (`setLanguage`: `en`, `vi`), `theme` (`setTheme`:
 `light`, `dark`, `system`), `autoLockMinutes` (`setAutoLock`; applies to idle time and to time in the background,
-section 2.2), `biometricUnlock` (`setBiometricUnlock`, where the platform has it; off by default; where the platform's store is not
-bound to its prompt the switch says that any program of the user's session can then open the profile), `clipboardClearSeconds` (how long a
+section 2.2), `biometricUnlock` (`setBiometricUnlock`, where the platform has it; off by default. CLI-UPR-0023, the owner's ruling:
+everyone enrolled on the OS account, and where the store is not bound to a prompt every program of the user's session,
+opens a profile whose platform unlock is on, an accepted risk that the switch states; it never opens a seed or an
+imported key that carries its own passphrase, which is only typed), `clipboardClearSeconds` (how long a
 copied address stays before the app clears it; `0` is never), `about` (version, ABI version, build features, licences,
 including the MPL-2.0 notice of any derived file, Appendix A.3).
 
@@ -921,7 +941,7 @@ never in it. A view handle has no figure.
 | Withdraw | `withdrawRelayers`, `withdraw`, `withdrawHidden`, `withdrawNext` (a review of its own, every earlier attempt that can still land drawn beside it), `withdrawState` (`payoutProven`, the attempts in `landed`, `dead`) | `onRequestClocked`: `withdrawRelayers`, `withdrawState`. **No cancel action for a pool operation** (section 12.1's `cancelLane` is not offered). `dead` is the SDK's field of one attempt in `withdrawState`, drawn under that name beside the attempts that can still land; it is not a `jobState` and never the operation's end |
 | Exit | `ragequit`; the cooperative exit: `ragequitProve` (the owner's half), `ragequitSign` (the depositor's); the handoff between them is a file the user names and holds no secret | none asks a node before its own preparation (section 12.1) |
 | View key | `viewKeyTerms`, `viewKeyExport` (`target`, with the `check` the user confirmed); `viewKeyImport` (after the notice is drawn and `told`), `viewKeyCheckConfirm` (only with the recomputed `check` drawn, 64 hex digits); on the handle: `viewNotes`, `viewScan`, `viewImportOpening`, `viewRequest`, `viewConfirmDedications` | `onRequestClocked`: `viewScan`, `viewImportOpening`, `viewRequest`; `viewKeyTerms`, `viewNotes`, the import notice (`zether_anon_view_key_import_notice`) and `viewKeyCheckConfirm` ask no node. A handle's notes are `Watched` or `Received`, never a figure |
-| Before any | `loadReference` when `poolReady` is false, at the first opening of the pool's screens of a chain in a process, and at no other moment; no operation that proves while not `loaded` | `loadReference` fetches a public file from the release's sources, not a node read of the user's data: `onRequest`, unclocked. Its progress is `zether_anon_reference` (`size`, `received`, `start`, `loaded`), which asks nothing |
+| Before any | `loadReference` when `poolReady` is false, at the first opening of the pool's screens of a chain in a process, and at no other moment; no operation that proves while not `loaded` | `loadReference` is an `openingRequest` (CLI-TUI-0035 (8)): once, at the first opening, held to the profile's boundary; asked again by the user after a refusal it is `onRequestClocked`. Its progress is `zether_anon_reference` (`size`, `received`, `start`, `loaded`), which asks nothing |
 
 Rules (the twelve properties of §23.17, by number):
 
@@ -971,7 +991,7 @@ counted one would be set by a stranger.
 
 Differences from section 12.7, all the SDK's:
 
-- **Deposit:** `availability` (`pqz_anon_availability`; `onRequestClocked`, also as the view's opening request) is drawn on the token's view and on the deposit screen before
+- **Deposit:** `availability` (`pqz_anon_availability`; an `openingRequest` of the token's view and of the deposit screen, once for the two in one opening of the profile; `onRequestClocked` when the user asks again) is drawn on the token's view and on the deposit screen before
   any funding is approved; `depositHidden` is step 1 and `depositComplete` step 2, **owed** until it lands and started
   by the user however long after step 1.
 - **Withdraw:** `withdrawRelayers` and `withdrawOwed` (the auditor link, then step B; both `onRequestClocked`). **The PQZ pool has no `relayers` for a deposit and no `withdrawHidden`**: those two actions of section 12.7 do not exist here; the later transactions are priced in the first review;
@@ -1225,7 +1245,66 @@ Rules:
   state, not in the profile's settings, not in a profile's export. EVM is the family with a payer field today.
 - No field, step or text differs for a test chain.
 
-## 13. Gate — SPECIFIED
+### 12.15 The browser bridge — PLANNED (`scaas` build, desktop; CLI-SDK-0037)
+
+The screens the browser extension's bridge mode brings into the app (CLI-SDK-0037 (I5): the extension holds no key and
+forwards a page's request to the installed desktop app by native messaging). The same view models serve the later
+wasm key host, where the extension draws them itself. **One signer: the SDK** (I2), so the section exists only in a
+`scaas` build. PLANNED: nothing is built; the names below are this contract's and the app core's, their numbers join
+the app-core contract §7 with the Rust plan's R13; the SDK's typed-data call for a native EOA is named when XN1
+starts (not checked in the pinned tree).
+
+**Values:** `bridgeState` (`off` | `notPaired` | `paired`), `pairing` (the extension's key fingerprint and the code to
+compare, while a pairing waits), `pendingRequest` (at most one: `requestId`, `claimedOrigin`, `method`), or none.
+
+**List `connectedOrigins`:** `origin`, `accounts` (the native EOA rows the user chose for it, by `accountId`),
+`chainProfile`, `connectedAt`. Kept in the user profile's settings (R12); never in a profile's export.
+
+**Actions:**
+
+| Action | Parameters | Result | Errors |
+|---|---|---|---|
+| `setBridge` | `on` (bool) | nothing; off by default | — |
+| `confirmPairing`, `refusePairing` | the pairing shown (the user compared the code with the extension's) | `paired`; one pairing a profile, a new one replaces it only after this confirmation | `BridgePairingMismatch` |
+| `unpair` | — | every connected origin is removed with it | — |
+| `connectOrigin` | `requestId`, `accounts` (the user's choice; none is pre-selected), `chainProfile` | the origin joins `connectedOrigins` | `BridgeRequestGone` |
+| `refuseRequest` | `requestId` | the page gets `BridgeUserRefused` | — |
+| `disconnectOrigin` | `origin` | nothing | — |
+| `openRequest` | `requestId` | the review of section 12.1 (below) | `BridgeRequestGone`, `Locked` |
+
+**The provider methods answered** (EIP-1193 names), and nothing else:
+
+| Method | Answer |
+|---|---|
+| `eth_requestAccounts` | a `pendingRequest` of kind connect; the accounts only after `connectOrigin` |
+| `eth_accounts`, `eth_chainId` | for a connected origin: its accounts and its chain; **for any other origin, and before pairing: an empty list and `BridgeUnavailable`**, the same answer whether the app is not running, the profile is locked or the origin is unknown |
+| `eth_signTypedData_v4` | for a connected origin and one of its accounts: a `pendingRequest`; the review shows the typed data **decoded**, every field of the EIP-712 message as a line, its domain (name, version, chain id, verifying contract) apart; undecodable data is `BridgeTypedDataRefused` before any review |
+| `wallet_revokePermissions` | as `disconnectOrigin` for the asking origin |
+
+**Refused by name before any review:** `eth_sign` and `personal_sign` (`BridgeUntypedRefused`, I3); any request that
+would use a UA key for a message a page chose (`BridgeUaKeyRefused`, I3; CLI-SGN-0029); a request from a subframe
+(`BridgeFrameRefused`, I4, refused in the extension and again here by the frame mark it sends); a second request while
+one is pending (`BridgeBusy`); a request over 64 KiB (dropped before parsing); **every method not in the table**
+(`BridgeMethodRefused`), `eth_sendTransaction` included until question Q9 of the Rust plan is answered.
+
+**The review of a page's request** is section 12.1's `signReview` with two lines before every other:
+`claimedOrigin`, worded as **"asked by `<origin>`, as claimed by the browser extension's bridge; not proven"**, and the
+account that would sign. `reviewLinesShown`, the settle time and `confirmLive` hold as everywhere. The answer to the
+page is the signature or a refusal's name, nothing else.
+
+Rules:
+
+- **The origin is a claim.** The app's local socket is the user's own, with owner-only rights, and takes requests only
+  from the paired extension's key; still, any program running in the user's session can read what the browser stores
+  and speak as the bridge, naming any origin. The app cannot tell. That residual is stated on the bridge's settings
+  screen and on every review's first line; the review of the decoded data, not the origin, is what the user signs by.
+- **Nothing before pairing:** no account, no connected list, no chain, and no difference in the answer that tells a
+  page whether the app runs.
+- A request is data: it never replaces or dismisses a flow; it is one pending notice (as a deep link, section 2.2's
+  events aside), waits behind the unlock, and is dropped with `BridgeRequestGone` when the profile locks.
+- A pending request starts nothing by itself: no read, no proof, no signature before the user opens it.
+
+## 13. Gate — SPECIFIED## 13. Gate — SPECIFIED
 
 Direction (owner 2026-11-27, D24, D30; PLANNED, the Rust plan's group VM): this text becomes the crate `app-viewmodel`
 in this directory (types and a shared presenter for the flows) and flow fixtures in `flows/<screen>/<name>.json`, replayed
